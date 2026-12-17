@@ -283,6 +283,9 @@
     const li = parts[1] != null ? Number(parts[1]) : -1;
     // a student who leaves the group game or its room leaves the room
     if (GP && !(parts[0] === 'join' || (GP.playing && parts[0] === 'game' && li === GP.playing.li && parts[2] === GP.playing.gid))) leaveGroup();
+    // copy protection: the program runs only from its exe, and the web site is only for students in a class room
+    if (!LAUNCHED) return lockedPage(false);
+    if (onSite() && parts[0] !== 'join' && !(GP && GP.playing)) return lockedPage(true);
     if (parts[0] === 'group' && LETTERS[li] && GAMES.some((g) => g.id === parts[2] && !NO_GROUP.has(g.id))) return groupHost(li, parts[2]);
     if (parts[0] === 'join') return joinPage(parts[1] || '');
     if (parts[0] === 'letter' && LETTERS[li]) return letterPage(li);
@@ -299,6 +302,18 @@
     return home();
   }
   window.addEventListener('hashchange', route);
+  // the exe writes a fresh key into launch.js and opens index.html?k=<key>; opening the unpacked files by hand shows a lock
+  const LAUNCHED = location.protocol !== 'file:' || (!!window.__ASHKAL_K && new URLSearchParams(location.search).get('k') === window.__ASHKAL_K);
+  function lockedPage(site) {
+    setTop('أشكال الحروف', null);
+    document.body.classList.remove('game-mode');
+    view.append(el('div', { class: 'du-wrap fade-in' }, el('section', { class: 'panel du-panel' },
+      el('h2', {}, site ? 'اللعب الجماعي للطلاب' : 'افتح البرنامج من ملفه'),
+      el('p', {}, site
+        ? 'هذا الموقع للطلاب الذين يدخلون غرفة اللعب الجماعي برابط من المعلم. اطلب رابط الغرفة أو رقمها من معلمك.'
+        : 'شغّل البرنامج من ملف «أشكال الحروف» الذي حصلت عليه.'),
+      site ? el('button', { class: 'btn green', onclick: () => go('#/join') }, 'ادخل غرفة برقمها') : '')));
+  }
 
   /* ---------------- home ---------------- */
   function home() {
@@ -1645,7 +1660,7 @@
       el('p', {}, 'اكتب رقم الغرفة الذي أرسله المعلم، واكتب اسمك، ثم انتظر حتى يبدأ المعلم اللعبة.'),
       note,
       el('div', { class: 'gp-fields' }, codeIn, nameIn), btn,
-      el('p', { class: 'gp-tip' }, 'للمعلم: افتح أي حرف، واضغط «مع مجموعة» على اللعبة التي تريدها، لتحصل على رابط ترسله إلى الطلاب.'));
+      onSite() ? '' : el('p', { class: 'gp-tip' }, 'للمعلم: افتح أي حرف، واضغط «مع مجموعة» على اللعبة التي تريدها، لتحصل على رابط ترسله إلى الطلاب.'));
     view.append(el('div', { class: 'du-wrap fade-in' }, form));
     (/^\d{4}$/.test(code) && !store.groupName && !nameIn.value ? nameIn : codeIn.value ? nameIn : codeIn).focus();
 
