@@ -1414,7 +1414,9 @@
   const GROUP_MAX = 60;
   const groupPoints = (correct, wrong) => Math.max(0, correct * 10 - wrong * 3);
   // the address of the web copy: the page itself when it is on a site, else the one the teacher wrote once
-  const webBase = () => (/^https?:$/.test(location.protocol) ? location.origin + location.pathname : (store.webUrl || '')).replace(/#.*$/, '');
+  const WEB_URL = 'https://ahmedx93.github.io/ashkal/';
+  const onSite = () => /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+  const webBase = () => (onSite() ? location.origin + location.pathname : (store.webUrl || WEB_URL)).replace(/#.*$/, '');
   const groupLink = (code) => (webBase() ? webBase() + '#/join/' + code : '');
   const cleanName = (s, def) => String(s || '').replace(/[<>]/g, '').trim().slice(0, 20) || def;
   // finished first, best points first, the quicker one first; then the ones still playing
@@ -1475,7 +1477,7 @@
         copy.textContent = 'تم النسخ ✔'; setTimeout(() => { copy.textContent = 'انسخ الرابط'; }, 1800);
       } }, 'انسخ الرابط');
       // the program on the computer cannot make a link by itself: the address of the web copy is needed once
-      const siteIn = el('input', { class: 'name-input gp-link', dir: 'ltr', placeholder: 'https://…', value: store.webUrl || '', 'aria-label': 'رابط نسخة النت' });
+      const siteIn = el('input', { class: 'name-input gp-link', dir: 'ltr', placeholder: 'https://…', value: store.webUrl || WEB_URL, 'aria-label': 'رابط نسخة النت' });
       const saveSite = () => {
         const v = siteIn.value.trim();
         if (!/^https?:\/\/\S+\.\S+/.test(v)) { siteIn.focus(); return shakeIt(siteIn); }
