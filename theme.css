@@ -1111,3 +1111,10 @@ body.game-mode .du-wrap .stage img.main-pic { height: 30vh; }
   .gp-row { grid-template-columns: 46px minmax(0, 1fr) 56px 60px; font-size: 16px; }
   .gp-row .gp-st { display: none; }
 }
+
+/* free sample: letters that are only in the full program */
+.station.locked .glyph { opacity: .4; }
+.station.locked .st-lock { position: absolute; top: -4px; left: -4px; width: 34px; height: 34px; border-radius: 50%; background: #fff; box-shadow: 0 3px 8px rgba(43, 35, 80, .2); display: grid; place-items: center; }
+.station.locked .st-lock .ic, .station.locked .st-lock svg { width: 24px; height: 24px; }
+.sample-lock { display: block; width: 72px; height: 72px; margin: 0 auto 8px; }
+.sample-lock .ic, .sample-lock svg { width: 100%; height: 100%; }

@@ -62,7 +62,10 @@
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   /* ---------------- progress ---------------- */
-  const KEY = 'ashkal-alhuruf-v1';
+  // the free sample (sample.js sets __SAMPLE): only the first FREE letters open, and it needs no activation
+  const SAMPLE = !!window.__SAMPLE;
+  const FREE = SAMPLE ? 3 : LETTERS.length;
+  const KEY = SAMPLE ? 'hadiqat-alarabiya-sample-v1' : 'ashkal-alhuruf-v1';
   const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
   if (store.sound === undefined) store.sound = true;
   // avatars are pictures from the games (old profiles may still hold an emoji)
@@ -83,7 +86,9 @@
   });
   // children: every child has its own stars, stickers, level and mistakes
   store.profiles = store.profiles || [];
-  if (!store.profiles.length) store.profiles.push(newProfile('البطل', 'rabbit_happy', store.progress));
+  if (!store.profiles.length) store.profiles.push(newProfile('بطل', 'rabbit_happy', store.progress));
+  // the default name was «البطل» before; children who still have it get the new one
+  store.profiles.forEach((p) => { if (p.name === 'البطل') p.name = 'بطل'; });
   delete store.progress;
   if (!store.profiles.some((p) => p.id === store.current)) store.current = store.profiles[0].id;
   // children saved with the old emoji avatars get the matching new picture
@@ -285,7 +290,9 @@
     if (GP && !(parts[0] === 'join' || (GP.playing && parts[0] === 'game' && li === GP.playing.li && parts[2] === GP.playing.gid))) leaveGroup();
     // copy protection: the program runs only from its exe, and the web site is only for students in a class room
     if (!LAUNCHED) return lockedPage(false);
-    if (onSite() && parts[0] !== 'join' && !(GP && GP.playing)) return lockedPage(true);
+    if (SAMPLE && (['duel', 'group', 'join'].includes(parts[0]) || (['letter', 'learn', 'game'].includes(parts[0]) && li >= FREE)
+      || (parts[0] === 'game' && parts[2] === 'read'))) return fullPage();
+    if (!SAMPLE && onSite() && parts[0] !== 'join' && !(GP && GP.playing)) return lockedPage(true);
     if (parts[0] === 'group' && LETTERS[li] && GAMES.some((g) => g.id === parts[2] && !NO_GROUP.has(g.id))) return groupHost(li, parts[2]);
     if (parts[0] === 'join') return joinPage(parts[1] || '');
     if (parts[0] === 'letter' && LETTERS[li]) return letterPage(li);
@@ -303,23 +310,34 @@
   }
   window.addEventListener('hashchange', route);
   // the exe writes a fresh key into launch.js and opens index.html?k=<key>; opening the unpacked files by hand shows a lock
-  const LAUNCHED = location.protocol !== 'file:' || (!!window.__ASHKAL_K && new URLSearchParams(location.search).get('k') === window.__ASHKAL_K);
+  const LAUNCHED = SAMPLE || location.protocol !== 'file:' || (!!window.__ASHKAL_K && new URLSearchParams(location.search).get('k') === window.__ASHKAL_K);
+  // what the sample shows for a letter or a page that is only in the full program
+  function fullPage() {
+    setTop('حديقة العربية', '#/');
+    document.body.classList.remove('game-mode');
+    view.append(el('div', { class: 'du-wrap fade-in' }, el('section', { class: 'panel du-panel' },
+      iconEl('lock', 'sample-lock'),
+      el('h2', {}, 'في النسخة الكاملة'),
+      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها. باقي الحروف والتحدي واللعب الجماعي وقراءة الكلمات في النسخة الكاملة.`),
+      el('button', { class: 'btn green', onclick: () => go('#/') }, 'العب بحروف العينة'))));
+  }
   function lockedPage(site) {
-    setTop('أشكال الحروف', null);
+    setTop('حديقة العربية', null);
     document.body.classList.remove('game-mode');
     view.append(el('div', { class: 'du-wrap fade-in' }, el('section', { class: 'panel du-panel' },
       el('h2', {}, site ? 'اللعب الجماعي للطلاب' : 'افتح البرنامج من ملفه'),
       el('p', {}, site
         ? 'هذا الموقع للطلاب الذين يدخلون غرفة اللعب الجماعي برابط من المعلم. اطلب رابط الغرفة أو رقمها من معلمك.'
-        : 'شغّل البرنامج من ملف «أشكال الحروف» الذي حصلت عليه.'),
+        : 'شغّل البرنامج من ملف «حديقة العربية» الذي حصلت عليه.'),
       site ? el('button', { class: 'btn green', onclick: () => go('#/join') }, 'ادخل غرفة برقمها') : '')));
   }
 
   /* ---------------- home ---------------- */
   function home() {
-    setTop('أشكال الحروف', null);
+    setTop('حديقة العربية', null);
     const p = prof();
-    const done = LETTERS.filter((_, i) => letterDone(i)).length;
+    const ALL = FREE;   // the sample counts only its own letters
+    const done = LETTERS.filter((_, i) => i < ALL && letterDone(i)).length;
     const cur = Math.max(0, LETTERS.findIndex((_, i) => !letterDone(i)));
     const bar = el('i');
     view.append(
@@ -327,21 +345,21 @@
         el('div', { class: 'hero-body' },
           el('span', { class: 'hero-kicker' }, avatar(avOf(p), 'sm'), 'مرحبًا بك'),
           el('h2', {}, `أهلًا يا ${p.name}!`),
-          el('p', {}, done === LETTERS.length ? 'أنهيت كل الحروف! أنت بطل حقيقي.'
-            : `أنهيت ${done} من ${LETTERS.length} حرفًا، ومحطتك التالية حرف ${LETTERS[cur].name}.`),
-          el('div', { class: 'hero-progress' }, el('div', { class: 'progress' }, bar), el('b', {}, `${done} / ${LETTERS.length}`)),
-          done < LETTERS.length ? el('button', { class: 'btn orange hero-cta', onclick: () => go('#/letter/' + cur) }, `تابع الرحلة: حرف ${LETTERS[cur].letter}`) : null)),
+          el('p', {}, done === ALL ? 'أنهيت كل الحروف! أنت بطل حقيقي.'
+            : `أنهيت ${done} من ${ALL} ${ALL > 2 && ALL < 11 ? 'حروف' : 'حرفًا'}، ومحطتك التالية حرف ${LETTERS[cur].name}.`),
+          el('div', { class: 'hero-progress' }, el('div', { class: 'progress' }, bar), el('b', {}, `${done} / ${ALL}`)),
+          done < ALL ? el('button', { class: 'btn orange hero-cta', onclick: () => go('#/letter/' + cur) }, `تابع الرحلة: حرف ${LETTERS[cur].letter}`) : null)),
       el('div', { class: 'quick-row fade-in' },
         quickTile('bulb', 'مراجعة ذكية', 'أسئلة على الحروف الصعبة', 'q-review', () => go('#/review')),
-        quickTile('trophy', 'تحدَّ صديقك', 'العب مع صديقك عبر الإنترنت', 'q-duel', () => go('#/duel')),
-        quickTile('kids', 'اللعب الجماعي', 'ادخل غرفة الفصل برقمها', 'q-group', () => go('#/join')),
-        quickTile('gift', 'ألبوم الملصقات', `${p.stickers.length} من ${LETTERS.length} ملصقًا`, 'q-stickers', () => go('#/stickers')),
+        SAMPLE ? null : quickTile('trophy', 'تحدَّ صديقك', 'العب مع صديقك عبر الإنترنت', 'q-duel', () => go('#/duel')),
+        SAMPLE ? null : quickTile('kids', 'اللعب الجماعي', 'ادخل غرفة الفصل برقمها', 'q-group', () => go('#/join')),
+        quickTile('gift', 'ألبوم الملصقات', `${p.stickers.length} من ${ALL} ${ALL > 2 && ALL < 11 ? 'ملصقات' : 'ملصقًا'}`, 'q-stickers', () => go('#/stickers')),
         quickTile('kids', 'الأطفال', `${store.profiles.length} ${store.profiles.length > 2 && store.profiles.length < 11 ? 'أطفال' : 'طفل'}`, 'q-kids', () => go('#/profiles')),
         quickTile('report', 'تقرير ولي الأمر', 'للكبار فقط', 'q-report', () => parentGate(() => go('#/report')))),
       el('section', { class: 'panel journey-panel fade-in' },
-        secTitle('map', 'رحلة الحروف', el('small', { class: 'sec-note' }, 'اضغط على أي حرف لتبدأ')),
+        secTitle('map', 'رحلة الحروف', el('small', { class: 'sec-note' }, SAMPLE ? `في هذه العينة المجانية أول ثلاثة حروف` : 'اضغط على أي حرف لتبدأ')),
         journey(cur)));
-    requestAnimationFrame(() => { bar.style.width = (100 * done / LETTERS.length) + '%'; });
+    requestAnimationFrame(() => { bar.style.width = (100 * done / ALL) + '%'; });
   }
 
   function quickTile(ic, title, sub, cls, onclick) {
@@ -354,9 +372,10 @@
     svg.setAttribute('class', 'road');
     const tiles = LETTERS.map((L, i) => {
       const s = letterStars(i);
-      return el('button', { class: 'station' + (letterDone(i) ? ' done' : '') + (i === cur ? ' current' : ''), 'aria-label': 'حرف ' + L.name, onclick: () => { pop(); go('#/letter/' + i); } },
+      const locked = i >= FREE;
+      return el('button', { class: 'station' + (letterDone(i) ? ' done' : '') + (i === cur && !locked ? ' current' : '') + (locked ? ' locked' : ''), 'aria-label': 'حرف ' + L.name, onclick: () => { pop(); go('#/letter/' + i); } },
         el('span', { class: 'glyph' }, L.letter),
-        starRow(s, 'stars'));
+        locked ? iconEl('lock', 'st-lock') : starRow(s, 'stars'));
     });
     // no character stands on the letter any more: the blue and violet ring shows it
     wrap.append(svg, ...tiles);
@@ -476,7 +495,7 @@
       el('div', { class: 'mc-art', style: art ? `background:linear-gradient(145deg, ${art[1]}, ${art[2]})` : null }, iconEl(art ? art[0] : g.ico, 'mc-ic'), stars),
       el('div', { class: 'mc-body' }, el('h3', {}, g.title), el('p', {}, g.desc)));
     // every game can also be played by a whole class: this opens a room for it
-    return el('div', { class: 'mc-wrap' }, card, NO_GROUP.has(g.id) ? null :
+    return el('div', { class: 'mc-wrap' }, card, NO_GROUP.has(g.id) || SAMPLE ? null :
       el('button', { class: 'mc-group', title: 'العب مع مجموعة', 'aria-label': 'العب ' + g.title + ' مع مجموعة', onclick: () => go(`#/group/${li}/${g.id}`) },
         iconEl('kids'), el('span', {}, 'مع مجموعة')));
   }
@@ -508,7 +527,7 @@
         CORE_GAMES.filter((g) => !ADVENTURE_CORE.includes(g.id) && (g.id !== 'build' || buildWords(L).length)).map((g) => gameCard(li, g))),
       secTitle('star', 'ألعاب المغامرات'),
       el('div', { class: 'menu-grid fade-in' },
-        CORE_GAMES.filter((g) => ADVENTURE_CORE.includes(g.id) && ((g.id !== 'maze' && g.id !== 'room' && g.id !== 'space' && g.id !== 'race' && g.id !== 'puzzle' ) || wordsOf(L).filter((w) => w.image).length >= 2) && (g.id !== 'memory' || memoryWords(L).length >= 3) && (g.id !== 'recall' || memoryWords(L).length >= RECALL_MIN) && (g.id !== 'read' || readWords(L).length) && (g.id !== 'color' || colorPicsOf(L).length)).map((g) => gameCard(li, g)),
+        CORE_GAMES.filter((g) => ADVENTURE_CORE.includes(g.id) && !(SAMPLE && g.id === 'read') && ((g.id !== 'maze' && g.id !== 'room' && g.id !== 'space' && g.id !== 'race' && g.id !== 'puzzle' ) || wordsOf(L).filter((w) => w.image).length >= 2) && (g.id !== 'memory' || memoryWords(L).length >= 3) && (g.id !== 'recall' || memoryWords(L).length >= RECALL_MIN) && (g.id !== 'read' || readWords(L).length) && (g.id !== 'color' || colorPicsOf(L).length)).map((g) => gameCard(li, g)),
         SCENE_GAMES.map((g) => gameCard(li, g))));
   }
 
@@ -1009,7 +1028,7 @@
   /* ---------------- smart review ---------------- */
   function reviewLetters() {
     const p = prof();
-    const played = LETTERS.map((_, i) => i).filter((i) => p.stats.letters[i] || (p.progress[i] && Object.keys(p.progress[i]).length));
+    const played = LETTERS.map((_, i) => i).filter((i) => i < FREE && p.stats.letters[i] || (p.progress[i] && Object.keys(p.progress[i]).length));
     const pool = played.length ? played : [0, 1, 2];
     // letters with more mistakes come up more often
     return pool.flatMap((i) => {
@@ -1644,7 +1663,7 @@
     setTop('اللعب الجماعي', '#/');
     const me = prof();
     const codeIn = el('input', { class: 'name-input du-code-in', inputmode: 'numeric', maxlength: '4', placeholder: 'رقم الغرفة', autocomplete: 'off', 'aria-label': 'رقم الغرفة', value: /^\d{4}$/.test(code) ? code : '' });
-    const nameIn = el('input', { class: 'name-input gp-name-in', maxlength: '20', placeholder: 'اكتب اسمك', 'aria-label': 'اسمك', value: store.groupName || (me.name !== 'البطل' ? me.name : '') });
+    const nameIn = el('input', { class: 'name-input gp-name-in', maxlength: '20', placeholder: 'اكتب اسمك', 'aria-label': 'اسمك', value: store.groupName || (me.name !== 'بطل' ? me.name : '') });
     const note = el('p', { class: 'du-note', hidden: '' });
     const btn = el('button', { class: 'btn green', onclick: () => {
       const c = westernDigits(codeIn.value.trim()), name = nameIn.value.trim();
@@ -5695,7 +5714,7 @@
     };
     const exportFile = () => {
       const blob = new Blob([JSON.stringify({ app: 'ashkal-alhuruf', content: CONTENT })], { type: 'application/json' });
-      const a = el('a', { href: URL.createObjectURL(blob), download: 'كلمات أشكال الحروف.json' });
+      const a = el('a', { href: URL.createObjectURL(blob), download: 'كلمات حديقة العربية.json' });
       document.body.append(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     };
