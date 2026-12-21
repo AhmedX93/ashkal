@@ -437,7 +437,7 @@
       }), el('button', { class: 'card kid add', onclick: () => kidForm(null, draw) }, el('span', { class: 'add-plus' }, '+'), el('b', {}, 'طفل جديد')));
     };
     draw();
-    view.append(secTitle('kids', 'مين اللي هيلعب دلوقتي؟', el('small', { class: 'sec-note' }, 'اضغط على اسمك')), list);
+    view.append(secTitle('kids', 'من سيلعب الآن؟', el('small', { class: 'sec-note' }, 'اضغط على اسمك')), list);
   }
   function kidForm(p, done) {
     let lvl = p ? p.level : 'normal';
@@ -1795,8 +1795,8 @@
     const hi = hl != null ? Number(hl) : -1;
     view.append(
       el('section', { class: 'panel album-head' }, iconEl('gift', 'album-ic'),
-        el('div', {}, el('h2', {}, `ألبوم ${p.name}`), el('p', {}, `معك ${p.stickers.length} من ${LETTERS.length} ملصقًا. أنهِ ألعاب أي حرف لتحصل على ملصقه!`)),
-        el('div', { class: 'album-count' }, el('b', {}, p.stickers.length), el('small', {}, '/ ' + LETTERS.length))),
+        el('div', {}, el('h2', {}, `ألبوم ${p.name}`), el('p', {}, `معك ${p.stickers.length} من ${FREE} ${FREE > 2 && FREE < 11 ? 'ملصقات' : 'ملصقًا'}. أنهِ ألعاب أي حرف لتحصل على ملصقه!`)),
+        el('div', { class: 'album-count' }, el('b', {}, p.stickers.length), el('small', {}, '/ ' + FREE))),
       el('div', { class: 'stickers fade-in' }, LETTERS.map((L, i) => {
         const got = p.stickers.includes(i);
         return el('div', { class: 'sticker' + (got ? ' got' : '') + (i === hi ? ' new' : '') },
@@ -1805,7 +1805,7 @@
           got ? el('button', { class: 'btn sm', onclick: () => go('#/cert/' + i) }, 'الشهادة')
             : el('small', {}, `${GAMES.filter((g) => gameStars(i, g.id) >= 2).length} / 8 ألعاب`));
       })),
-      p.stickers.length === LETTERS.length ? el('div', { style: 'text-align:center;margin-top:20px' },
+      p.stickers.length === FREE ? el('div', { style: 'text-align:center;margin-top:20px' },
         el('button', { class: 'btn orange', onclick: () => go('#/cert/all') }, 'شهادة إتمام كل الحروف')) : null);
     if (hi >= 0) { confetti(); win(); }
   }
@@ -1853,7 +1853,7 @@
       el('section', { class: 'card report fade-in' },
         el('div', { class: 'rep-head' }, avatar(avOf(p), 'md'), el('div', {}, el('h2', {}, p.name), el('small', {}, 'المستوى: ' + level().name))),
         el('div', { class: 'kpis' },
-          el('div', {}, el('b', {}, LETTERS.filter((_, i) => letterDone(i)).length + ' / ' + LETTERS.length), el('small', {}, 'حروف منتهية')),
+          el('div', {}, el('b', {}, LETTERS.filter((_, i) => letterDone(i)).length + ' / ' + FREE), el('small', {}, 'حروف منتهية')),
           el('div', {}, el('b', {}, totalStars()), el('small', {}, 'نجمة')),
           el('div', {}, el('b', {}, acc == null ? '—' : acc + '%'), el('small', {}, 'دقة الإجابات')),
           el('div', {}, el('b', {}, mins + ' د'), el('small', {}, 'وقت اللعب'))),
@@ -4253,9 +4253,14 @@
       if (hintT > 0) {
         g.globalAlpha = Math.min(1, hintT);
         g.textAlign = 'center';
-        g.font = `700 ${Math.round(Math.max(15, Hh * 0.035))}px ${FONT}`;
+        // on a touch screen (phone, tablet, smart board) the hint speaks of the finger; it always fits the width
+        const hint = matchMedia('(pointer: coarse)').matches ? 'المس الشاشة وحرّك إصبعك لتحرّك السفينة وتطلق' : 'حرّك السفينة بالأسهم أو بالماوس، وأطلق بزر المسافة أو بالضغط';
+        let hfs = Math.round(Math.max(15, Hh * 0.035));
+        g.font = `700 ${hfs}px ${FONT}`;
+        const hwid = g.measureText(hint).width;
+        if (hwid > W - 24) { hfs = Math.max(10, Math.floor(hfs * (W - 24) / hwid)); g.font = `700 ${hfs}px ${FONT}`; }
         g.fillStyle = 'rgba(255,255,255,.85)';
-        g.fillText('حرّك السفينة بالأسهم أو بالماوس، وأطلق بزر المسافة أو بالضغط', W / 2, 100);
+        g.fillText(hint, W / 2, Math.round(Hh * 0.6));   // under the stage title, clear of the instructions box
         g.globalAlpha = 1;
       }
     }
@@ -5770,7 +5775,7 @@
       note.className = 'wm-note';
       if (!w) note.textContent = '';
       else if (!spot) { note.textContent = `الكلمة دي مفيهاش حرف ${L.name}`; note.className = 'wm-note bad'; }
-      else note.textContent = (b.filter((c) => matches(L, c)).length > 1 ? 'الحرف موجود أكتر من مرة: اضغط على المكان اللي تحبه. ' : '') +
+      else note.textContent = (b.filter((c) => matches(L, c)).length > 1 ? 'الحرف موجود أكثر من مرة: اضغط على المكان الذي تريده. ' : '') +
         `مكان الحرف: ${LOC_LABEL[spot.loc]}` + (HARAKA.test(w) ? '' : ' — من غير تشكيل الكلمة مش هتظهر في لعبة كوّن الكلمة');
     };
     input.addEventListener('input', () => { index = null; drawSpots(); });
