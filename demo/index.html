@@ -2,11 +2,15 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<base href="../">
+<!-- what the page may load: its own files only. Nothing else runs, and it never connects to the internet -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; font-src 'self'; connect-src data: blob:; base-uri 'self'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<base href="../app/">
 <title>حديقة العربية</title>
-<link rel="stylesheet" href="styles.css?v=51">
-<link rel="stylesheet" href="theme.css?v=51">
+<link rel="icon" href="icon.ico">
+<link rel="stylesheet" href="css/styles.css?v=56">
+<link rel="stylesheet" href="css/theme.css?v=56">
 </head>
 <body>
 
@@ -14,7 +18,7 @@
   <button id="btnBack" class="icon-btn" aria-label="رجوع" hidden>
     <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
   </button>
-  <img class="brand" src="scenes/rabbit_happy.webp" alt="">
+  <img class="brand" src="portraits/logo_face.webp" alt="">
   <h1 id="title">حديقة العربية</h1>
   <div class="top-actions">
     <button id="btnChild" class="pill child-pill" aria-label="الطفل الحالي"></button>
@@ -36,15 +40,15 @@
 <div id="modal" class="modal" hidden></div>
 <canvas id="confetti" aria-hidden="true"></canvas>
 
-<script src="demo/sample.js"></script>
-<script src="data.js?v=51"></script>
-<script src="words.js?v=51"></script>
-<script src="icons.js?v=51"></script>
-<script src="pictures.js?v=51"></script>
-<script src="speech.js?v=51"></script>
-<script src="scenes.js?v=51"></script>
-<script src="room-art.js?v=51"></script>
-<script src="farm-art.js?v=51"></script>
-<script src="app.js?v=51"></script>
+<script src="../demo/sample.js"></script>
+<script src="js/data.js?v=56"></script>
+<script src="js/words.js?v=56"></script>
+<script src="js/icons.js?v=56"></script>
+<script src="js/pictures.js?v=56"></script>
+<script src="js/speech.js?v=56"></script>
+<script src="js/scenes.js?v=56"></script>
+<script src="js/room-art.js?v=56"></script>
+<script src="js/farm-art.js?v=56"></script>
+<script src="js/app.js?v=56"></script>
 </body>
 </html>

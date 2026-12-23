@@ -1,31 +1,10 @@
-# Only the files the program needs go to the web site (GitHub Pages); everything else stays on this computer.
+# Only what the free web sample needs goes to the site (GitHub Pages); everything else stays on this computer.
 /*
 !/.gitignore
 !/.nojekyll
-!/launch.js
-!/app.js
-!/data.js
-!/words.js
-!/icons.js
-!/scenes.js
-!/speech.js
-!/pictures.js
-!/room-art.js
-!/farm-art.js
-!/styles.css
-!/theme.css
-!/icon.ico
-!/img/
-!/wimg/
-!/scenes/
-!/color/
-!/cp/
-!/sprites/
-!/sounds/
-!/maze/
-!/race/
-!/portraits/
-!/space/
-!/fonts/
-!/speech/
+!/app/
 !/demo/
+# the page of the full program and its listening model are only in the exe
+/app/index.html
+/app/launch.js
+/app/speech/

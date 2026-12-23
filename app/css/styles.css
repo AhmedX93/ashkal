@@ -1,5 +1,5 @@
 /* Cairo font: SIL Open Font License 1.1, see fonts/OFL.txt */
-@font-face { font-family: "Cairo"; src: url("fonts/Cairo.ttf") format("truetype"); font-weight: 200 1000; font-display: swap; }
+@font-face { font-family: "Cairo"; src: url("../fonts/Cairo.ttf") format("truetype"); font-weight: 200 1000; font-display: swap; }
 :root {
   --sky1: #5ec8f7;
   --sky2: #bfeaff;
@@ -451,9 +451,6 @@ img { -webkit-user-drag: none; user-select: none; }
 .kid.add { border: 3px dashed #b9cde4; cursor: pointer; align-items: center; justify-content: center; min-height: 170px; background: rgba(255,255,255,.85); }
 .name-input { width: 100%; font: inherit; font-size: 26px; padding: 10px 16px; border-radius: 14px; border: 3px solid #cfe0f2; text-align: center; outline: none; }
 .name-input:focus { border-color: var(--blue); }
-.avatars { display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px; }
-.av-btn { font-size: 30px; border: 0; background: #f1f6fc; border-radius: 12px; padding: 4px; cursor: pointer; }
-.av-btn.on { background: #ffe6b8; box-shadow: 0 0 0 3px var(--orange); }
 .levels { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
 .lv-btn { font: inherit; font-size: 21px; font-weight: 800; border: 0; border-radius: 14px; padding: 8px 20px; background: #f1f6fc; color: var(--blue-d); cursor: pointer; }
 .lv-btn.on { background: var(--blue); color: #fff; }

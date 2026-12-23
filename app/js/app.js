@@ -35,11 +35,10 @@
   const ADVENTURE_CORE = ['color', 'maze', 'room', 'farm', 'space', 'race', 'puzzle', 'memory', 'recall', 'read'];
   // illustrated icon and card colours of every adventure game
   const SCENE_ART = {
-    's-rabbits': ['rabbit', '#ffeef6', '#ffd3e6'], 's-ships': ['sailboat', '#e4f5ff', '#bfe6ff'],
+    's-ships': ['sailboat', '#e4f5ff', '#bfe6ff'],
     's-archery': ['archery', '#fff1e4', '#ffd8b5'],
     's-planes': ['plane', '#e8f4ff', '#c4e2ff'],
     's-sea': ['fish', '#e2f8ff', '#b6ecfb'], 's-goal': ['goal', '#e8fbef', '#c2f0d2'], 's-range': ['crosshair', '#ffeceb', '#ffcfcb'],
-    's-space': ['planet', '#ece9ff', '#d3ccff'],
   };
 
   const $ = (sel, root = document) => root.querySelector(sel);
@@ -59,22 +58,42 @@
   };
   const shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  // for the steps of a page or a game: when the child has gone to another page the step after it never runs
+  let navId = 0;
+  const wait = (ms) => { const at = navId; return new Promise((r) => setTimeout(() => { if (at === navId) r(); }, ms)); };
+
+  /* ---------------- checking data that comes from outside: storage, files, the address ---------------- */
+  const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+  const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const numIn = (v, min, max) => { const n = Number(v); return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : min; };
+  const intIn = (v, min, max) => Math.floor(numIn(v, min, max));
+  const textOf = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  const letterAt = (v) => (/^\d{1,2}$/.test(String(v)) && Number(v) < LETTERS.length ? Number(v) : -1);
+  // a picture is one of the program's own files or a picture kept as data, never an address on the internet
+  const PIC_FILE = /^(img|wimg|cp)\/[a-z0-9_]+\.(webp|png)$/;
+  const PIC_DATA = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
+  const safePic = (v, max = 2e6) => (typeof v === 'string' && v.length <= max && (PIC_FILE.test(v) || PIC_DATA.test(v)) ? v : '');
 
   /* ---------------- progress ---------------- */
   // the free sample (sample.js sets __SAMPLE): only the first FREE letters open, and it needs no activation
   const SAMPLE = !!window.__SAMPLE;
   const FREE = SAMPLE ? 3 : LETTERS.length;
   const KEY = SAMPLE ? 'hadiqat-alarabiya-sample-v1' : 'ashkal-alhuruf-v1';
-  const store = (() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } })();
-  if (store.sound === undefined) store.sound = true;
-  // avatars are pictures from the games (old profiles may still hold an emoji)
-  const AVATARS = ['rabbit_happy', 'rabbit', 'girl_happy', 'keeper', 'bee', 'bf_pink', 'bf_blue', 'bf_purple', 'bf_green', 'ship', 'plane1', 'ball', 'apple', 'planet3', 'planet6', 'flake'];
-  const avatar = (a, cls = '') => (a === 'boy' || a === 'girl'
-    ? el('span', { class: 'avatar face ' + cls }, el('img', { src: 'portraits/' + a + '_face.webp', alt: '' }))
-    : /^[a-z0-9_]+$/.test(a || '')
-    ? el('span', { class: 'avatar ' + cls }, el('img', { src: 'scenes/' + a + '.webp', alt: '' }))
-    : el('span', { class: 'avatar emoji ' + cls }, a || ''));
+  // levels: easy = fewer and more different choices, slower; hard = more choices, faster
+  const LEVELS = { easy: { name: 'سهل', n: -1, speed: 0.75, time: 60 }, normal: { name: 'متوسط', n: 0, speed: 1, time: 45 }, hard: { name: 'صعب', n: 1, speed: 1.3, time: 35 } };
+  const store = (() => { try { const v = JSON.parse(localStorage.getItem(KEY)); return isObj(v) ? v : {}; } catch { return {}; } })();
+  store.sound = store.sound !== false;
+  store.volume = store.volume == null ? 1 : numIn(store.volume, 0, 1);
+  store.bgDefault = textOf(store.bgDefault, 60);
+  delete store.groupName; delete store.webUrl;   // left over from the online games of older versions
+  // a child's picture: the logo of the program until the child is a boy or a girl; the first versions offered pictures of the games
+  const FACES = ['logo', 'boy', 'girl'];
+  const OLD_PICS = ['girl_happy', 'keeper', 'bee', 'bf_pink', 'bf_blue', 'bf_purple', 'bf_green', 'ship', 'plane1', 'ball', 'apple', 'planet3', 'planet6', 'flake'];
+  const faceSrc = (who) => `portraits/${who}_face.webp`;
+  const avatar = (a, cls = '') => (OLD_PICS.includes(a)
+    ? el('span', { class: 'avatar ' + cls }, el('img', { src: `scenes/${a}.webp`, alt: '' }))
+    : el('span', { class: 'avatar face ' + cls }, el('img', { src: faceSrc(FACES.includes(a) ? a : 'logo'), alt: '' })));
   const iconEl = (name, cls = '') => el('span', { class: 'ic-wrap ' + cls, html: window.icon ? window.icon(name) : '' });
   const secTitle = (ic, text, extra) => el('h2', { class: 'section-title' }, iconEl(ic), el('span', {}, text), extra || null);
   // three small stars, filled up to n
@@ -84,16 +103,40 @@
     id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), name, avatar, level: 'normal',
     progress: progress || {}, stats: { letters: {}, conf: {}, time: 0 }, stickers: [], created: Date.now(),
   });
+  // a saved child, with every damaged or missing part replaced, so that bad data can never stop the program
+  function cleanProfile(p) {
+    const progress = {}, letters = {}, conf = {};
+    for (const [li, games] of Object.entries(isObj(p.progress) ? p.progress : {})) {
+      if (letterAt(li) < 0 || !isObj(games)) continue;
+      progress[li] = {};
+      for (const [gid, n] of Object.entries(games)) if (/^[a-z-]{1,20}$/.test(gid)) progress[li][gid] = intIn(n, 0, 3);
+    }
+    const st = isObj(p.stats) ? p.stats : {};
+    for (const [li, r] of Object.entries(isObj(st.letters) ? st.letters : {})) {
+      if (letterAt(li) >= 0 && isObj(r)) letters[li] = { ok: intIn(r.ok, 0, 1e9), bad: intIn(r.bad, 0, 1e9) };
+    }
+    for (const [k, n] of Object.entries(isObj(st.conf) ? st.conf : {})) if (/^[^|]+\|[^|]+\|\d+$/.test(k)) conf[k] = intIn(n, 0, 1e9);
+    const stickers = Array.isArray(p.stickers) ? p.stickers.filter((i) => Number.isInteger(i) && LETTERS[i]) : [];
+    return Object.assign({}, p, {
+      id: /^[\w-]{1,40}$/.test(p.id) ? p.id : newProfile('', '').id,
+      name: textOf(p.name, 20).trim() || 'بطل',
+      avatar: textOf(p.avatar, 30),
+      gender: p.gender === 'boy' || p.gender === 'girl' ? p.gender : null,
+      level: own(LEVELS, p.level) ? p.level : 'normal',
+      progress, stickers: [...new Set(stickers)],
+      stats: { letters, conf, time: numIn(st.time, 0, 1e10), last: numIn(st.last, 0, 1e14) },
+      colorBest: isObj(p.colorBest) ? p.colorBest : {},
+      farm: isObj(p.farm) ? p.farm : undefined,
+    });
+  }
   // children: every child has its own stars, stickers, level and mistakes
-  store.profiles = store.profiles || [];
-  if (!store.profiles.length) store.profiles.push(newProfile('بطل', 'rabbit_happy', store.progress));
+  store.profiles = (Array.isArray(store.profiles) ? store.profiles : []).filter(isObj).map(cleanProfile);
+  if (!store.profiles.length) store.profiles.push(cleanProfile(newProfile('بطل', 'logo', store.progress)));
   // the default name was «البطل» before; children who still have it get the new one
   store.profiles.forEach((p) => { if (p.name === 'البطل') p.name = 'بطل'; });
   delete store.progress;
   if (!store.profiles.some((p) => p.id === store.current)) store.current = store.profiles[0].id;
-  // children saved with the old emoji avatars get the matching new picture
-  const OLD_AV = ['🦁', '🐯', '🐰', '🐻', '🐼', '🦊', '🐸', '🐵', '🦄', '🐢', '🐬', '🦋', '🐱', '🐶', '🐧', '🐝'];
-  store.profiles.forEach((p) => { if (!AVATARS.includes(p.avatar) && p.avatar !== 'boy' && p.avatar !== 'girl') p.avatar = AVATARS[Math.max(0, OLD_AV.indexOf(p.avatar))]; });
+  store.profiles.forEach((p) => { if (!FACES.includes(p.avatar) && !OLD_PICS.includes(p.avatar)) p.avatar = 'logo'; });
   // the child's picture is the boy or the girl once that is known (older children keep their old picture until then)
   const avOf = (p) => p.gender || p.avatar;
   const prof = () => store.profiles.find((p) => p.id === store.current) || store.profiles[0];
@@ -122,7 +165,6 @@
   // every answer is remembered, so the report can show what the child confuses
   function track(li, ok, right, chosen) {
     if (li == null || li < 0) return;
-    if (GP && GP.playing) groupAnswer(ok);
     const s = prof().stats;
     const r = (s.letters[li] = s.letters[li] || { ok: 0, bad: 0 });
     if (ok) r.ok++; else r.bad++;
@@ -134,45 +176,43 @@
     $('#starTotal b').textContent = totalStars();
     const p = prof();
     $('#btnChild').replaceChildren(avatar(avOf(p), 'av'), el('span', { class: 'nm' }, p.name));
-    // the logo next to the title is the child's own character
+    // next to the title: the child's own character, or the logo until one is chosen
     const g = heroOf(p);
-    $('.brand').src = g ? `portraits/${g}_face.webp` : 'scenes/rabbit_happy.webp';
+    $('.brand').src = faceSrc(g || 'logo');
     $('.brand').classList.toggle('face', !!g);
   };
   // the boy or the girl the child chose (older profiles may have neither)
   const heroOf = (p) => (p.gender === 'boy' || p.gender === 'girl' ? p.gender : p.avatar === 'boy' || p.avatar === 'girl' ? p.avatar : null);
-  // levels: easy = fewer and more different choices, slower; hard = more choices, faster
-  const LEVELS = { easy: { name: 'سهل', n: -1, speed: 0.75, time: 60 }, normal: { name: 'متوسط', n: 0, speed: 1, time: 45 }, hard: { name: 'صعب', n: 1, speed: 1.3, time: 35 } };
-  // the class room this device has joined (see group play); its game is played on the teacher's level
-  let GP = null;
-  const lvlId = () => (GP && GP.playing && LEVELS[GP.playing.level] ? GP.playing.level : prof().level);
+  const lvlId = () => prof().level;
   const level = () => LEVELS[lvlId()] || LEVELS.normal;
   const nOpts = (base) => Math.max(2, Math.min(4, base + level().n));
 
   /* ---------------- sound ---------------- */
+  // the answer sounds: how loud each one is at full volume, and the silence at its start (seconds) that is skipped
   const sfx = {
-    correct: new Audio('sounds/correct.mp3'),
-    wrong: new Audio('sounds/wrong.mp3'),
+    correct: { audio: new Audio('sounds/correct.mp3'), vol: 0.35, from: 0.31 },
+    wrong: { audio: new Audio('sounds/wrong.mp3'), vol: 0.35, from: 0 },
   };
-  sfx.correct.volume = 0.25;   // the "correct" jingle was too loud
-  sfx.wrong.volume = 0.6;
+  // the volume of the settings; squared, because half the number then sounds about half as loud
+  const loud = (vol) => vol * store.volume ** 2;
+  const silent = () => !store.sound || !store.volume;
   // looping background sounds of the picture games (sea, birds, ...)
   function ambient(name, vol = 0.18) {
-    if (!store.sound) return null;
+    if (silent()) return null;
     const a = new Audio(`sounds/${name.includes('.') ? name : name + '.mp3'}`);
-    a.loop = true; a.volume = vol;
+    a.loop = true; a.volume = loud(vol);
     const p = a.play(); if (p) p.catch(() => {});
     return a;
   }
   function sound(name, vol = 0.5) {
-    if (!store.sound) return;
+    if (silent()) return;
     const a = new Audio(`sounds/${name}.mp3`);
-    a.volume = vol;
+    a.volume = loud(vol);
     const p = a.play(); if (p) p.catch(() => {});
   }
   let actx = null;
   function tone(freqs, dur = 0.12, type = 'triangle', gap = 0.09, vol = 0.18) {
-    if (!store.sound) return;
+    if (silent()) return;
     try {
       actx = actx || new (window.AudioContext || window.webkitAudioContext)();
       freqs.forEach((f, i) => {
@@ -180,18 +220,18 @@
         o.type = type; o.frequency.value = f;
         const t0 = actx.currentTime + i * gap;
         g.gain.setValueAtTime(0, t0);
-        g.gain.linearRampToValueAtTime(vol, t0 + 0.01);
-        g.gain.exponentialRampToValueAtTime(0.001, t0 + dur);
+        g.gain.linearRampToValueAtTime(loud(vol), t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
         o.connect(g).connect(actx.destination);
         o.start(t0); o.stop(t0 + dur + 0.02);
       });
     } catch { /* no audio */ }
   }
   function play(name) {
-    if (!store.sound) return;
-    const a = sfx[name];
-    if (a) {
-      try { a.currentTime = 0; const p = a.play(); if (p) p.catch(() => tone(name === 'correct' ? [660, 880] : [220, 160], 0.18, 'triangle', 0.09, 0.08)); } catch { /* ignore */ }
+    if (silent()) return;
+    if (own(sfx, name)) {
+      const a = sfx[name].audio;
+      try { a.volume = loud(sfx[name].vol); a.currentTime = sfx[name].from; const p = a.play(); if (p) p.catch(() => tone(name === 'correct' ? [660, 880] : [220, 160], 0.18, 'triangle', 0.09, 0.08)); } catch { /* ignore */ }
     }
   }
   const pop = () => tone([520 + Math.random() * 200], 0.08, 'sine', 0, 0.2);
@@ -269,6 +309,7 @@
   const playable = (L) => L.words.filter((w) => w.loc && w.index != null);
 
   /* ---------------- routing ---------------- */
+  function onSite() { return /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname); }
   let cleanup = null;
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
   function setTop(title, back) {
@@ -278,6 +319,7 @@
     b.onclick = () => go(back);
   }
   function route() {
+    navId++;
     if (cleanup) { cleanup(); cleanup = null; }
     closeModal();
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
@@ -285,51 +327,48 @@
     document.body.classList.toggle('game-mode', parts[0] === 'game' || parts[0] === 'review');
     view.innerHTML = '';
     window.scrollTo(0, 0);
-    const li = parts[1] != null ? Number(parts[1]) : -1;
-    // a student who leaves the group game or its room leaves the room
-    if (GP && !(parts[0] === 'join' || (GP.playing && parts[0] === 'game' && li === GP.playing.li && parts[2] === GP.playing.gid))) leaveGroup();
-    // copy protection: the program runs only from its exe, and the web site is only for students in a class room
-    if (!LAUNCHED) return lockedPage(false);
-    if (SAMPLE && (['duel', 'group', 'join'].includes(parts[0]) || (['letter', 'learn', 'game'].includes(parts[0]) && li >= FREE)
+    const li = parts[1] != null ? letterAt(parts[1]) : -1;
+    // copy protection: the program runs only from its exe; a web copy only leads to the free sample
+    if (!SAMPLE && WEB_COPY) return lockedPage(true);
+    if (!SAMPLE && !LAUNCHED) return lockedPage(false);
+    if (SAMPLE && ((['letter', 'learn', 'game', 'cert'].includes(parts[0]) && li >= FREE)
       || (parts[0] === 'game' && parts[2] === 'read'))) return fullPage();
-    if (!SAMPLE && onSite() && parts[0] !== 'join' && !(GP && GP.playing)) return lockedPage(true);
-    if (parts[0] === 'group' && LETTERS[li] && GAMES.some((g) => g.id === parts[2] && !NO_GROUP.has(g.id))) return groupHost(li, parts[2]);
-    if (parts[0] === 'join') return joinPage(parts[1] || '');
     if (parts[0] === 'letter' && LETTERS[li]) return letterPage(li);
     if (parts[0] === 'learn' && LETTERS[li]) return learnPage(li);
-    if (parts[0] === 'game' && LETTERS[li] && GAME_FN[parts[2]]) return GAME_FN[parts[2]](li);
+    if (parts[0] === 'game' && LETTERS[li] && own(GAME_FN, parts[2])) return GAME_FN[parts[2]](li);
     if (parts[0] === 'game' && LETTERS[li] && SCENE_GAMES.some((g) => g.id === parts[2])) return SCENES.run(sceneApi, li, parts[2]);
     if (parts[0] === 'profiles') return profilesPage();
     if (parts[0] === 'review') return gameReview();
-    if (parts[0] === 'duel') return duelPage();
     if (parts[0] === 'stickers') return stickersPage(parts[1]);
     if (parts[0] === 'cert') return certPage(parts[1]);
     if (parts[0] === 'report') return reportPage();
-    if (parts[0] === 'words') return wordsPage(parts[1] || 0);
+    if (parts[0] === 'words') return wordsPage(Math.max(0, li));
     return home();
   }
   window.addEventListener('hashchange', route);
   // the exe writes a fresh key into launch.js and opens index.html?k=<key>; opening the unpacked files by hand shows a lock
-  const LAUNCHED = SAMPLE || location.protocol !== 'file:' || (!!window.__ASHKAL_K && new URLSearchParams(location.search).get('k') === window.__ASHKAL_K);
+  const LAUNCHED = !!window.__ASHKAL_K && new URLSearchParams(location.search).get('k') === window.__ASHKAL_K;
+  // opened from any web address without that key, a server on the same computer included
+  const WEB_COPY = location.protocol !== 'file:' && (onSite() || !LAUNCHED);
   // what the sample shows for a letter or a page that is only in the full program
   function fullPage() {
     setTop('حديقة العربية', '#/');
     document.body.classList.remove('game-mode');
-    view.append(el('div', { class: 'du-wrap fade-in' }, el('section', { class: 'panel du-panel' },
+    view.append(el('div', { class: 'msg-page fade-in' }, el('section', { class: 'panel msg-panel' },
       iconEl('lock', 'sample-lock'),
       el('h2', {}, 'في النسخة الكاملة'),
-      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها. باقي الحروف والتحدي واللعب الجماعي وقراءة الكلمات في النسخة الكاملة.`),
+      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها. باقي الحروف وقراءة الكلمات في النسخة الكاملة.`),
       el('button', { class: 'btn green', onclick: () => go('#/') }, 'العب بحروف العينة'))));
   }
   function lockedPage(site) {
     setTop('حديقة العربية', null);
     document.body.classList.remove('game-mode');
-    view.append(el('div', { class: 'du-wrap fade-in' }, el('section', { class: 'panel du-panel' },
-      el('h2', {}, site ? 'اللعب الجماعي للطلاب' : 'افتح البرنامج من ملفه'),
+    view.append(el('div', { class: 'msg-page fade-in' }, el('section', { class: 'panel msg-panel' },
+      el('h2', {}, site ? 'جرّب العينة المجانية' : 'افتح البرنامج من ملفه'),
       el('p', {}, site
-        ? 'هذا الموقع للطلاب الذين يدخلون غرفة اللعب الجماعي برابط من المعلم. اطلب رابط الغرفة أو رقمها من معلمك.'
+        ? 'البرنامج الكامل يعمل على الكمبيوتر من ملفه. ويمكنك هنا أن تلعب بأول ثلاثة حروف مجانًا.'
         : 'شغّل البرنامج من ملف «حديقة العربية» الذي حصلت عليه.'),
-      site ? el('button', { class: 'btn green', onclick: () => go('#/join') }, 'ادخل غرفة برقمها') : '')));
+      site ? el('button', { class: 'btn green', onclick: () => { location.href = '../demo/index.html'; } }, 'افتح العينة') : '')));
   }
 
   /* ---------------- home ---------------- */
@@ -351,8 +390,6 @@
           done < ALL ? el('button', { class: 'btn orange hero-cta', onclick: () => go('#/letter/' + cur) }, `تابع الرحلة: حرف ${LETTERS[cur].letter}`) : null)),
       el('div', { class: 'quick-row fade-in' },
         quickTile('bulb', 'مراجعة ذكية', 'أسئلة على الحروف الصعبة', 'q-review', () => go('#/review')),
-        SAMPLE ? null : quickTile('trophy', 'تحدَّ صديقك', 'العب مع صديقك عبر الإنترنت', 'q-duel', () => go('#/duel')),
-        SAMPLE ? null : quickTile('kids', 'اللعب الجماعي', 'ادخل غرفة الفصل برقمها', 'q-group', () => go('#/join')),
         quickTile('gift', 'ألبوم الملصقات', `${p.stickers.length} من ${ALL} ${ALL > 2 && ALL < 11 ? 'ملصقات' : 'ملصقًا'}`, 'q-stickers', () => go('#/stickers')),
         quickTile('kids', 'الأطفال', `${store.profiles.length} ${store.profiles.length > 2 && store.profiles.length < 11 ? 'أطفال' : 'طفل'}`, 'q-kids', () => go('#/profiles')),
         quickTile('report', 'تقرير ولي الأمر', 'للكبار فقط', 'q-report', () => parentGate(() => go('#/report')))),
@@ -365,7 +402,7 @@
   function quickTile(ic, title, sub, cls, onclick) {
     return el('button', { class: 'quick ' + cls, onclick }, iconEl(ic, 'q-ic'), el('span', { class: 'q-text' }, el('b', {}, title), el('small', {}, sub)));
   }
-  // the letters as stations on a winding road; the rabbit stands on the next letter to learn
+  // the letters as stations on a winding road; a ring marks the next letter to learn
   function journey(cur) {
     const wrap = el('div', { class: 'journey fade-in' });
     const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -377,7 +414,6 @@
         el('span', { class: 'glyph' }, L.letter),
         locked ? iconEl('lock', 'st-lock') : starRow(s, 'stars'));
     });
-    // no character stands on the letter any more: the blue and violet ring shows it
     wrap.append(svg, ...tiles);
     function layout() {
       const W = wrap.clientWidth;
@@ -449,7 +485,7 @@
       avatar(k, 'gen-av'), el('b', {}, v))));
     openModal(el('div', { class: 'card modal-box kid-form' },
       el('h2', {}, p ? 'تعديل بيانات الطفل' : 'طفل جديد'),
-      name, el('p', {}, 'ولد ولا بنت؟'), gn, el('p', {}, 'المستوى:'), lv,
+      name, el('p', {}, 'ولد أم بنت؟'), gn, el('p', {}, 'المستوى:'), lv,
       el('div', { class: 'modal-actions', style: 'margin-top:18px' },
         el('button', { class: 'btn green', onclick: () => {
           const nm = name.value.trim();
@@ -494,19 +530,7 @@
     const card = el('button', { class: 'menu-card ' + (g.cls || 'm-scene'), onclick: () => go(`#/game/${li}/${g.id}`) },
       el('div', { class: 'mc-art', style: art ? `background:linear-gradient(145deg, ${art[1]}, ${art[2]})` : null }, iconEl(art ? art[0] : g.ico, 'mc-ic'), stars),
       el('div', { class: 'mc-body' }, el('h3', {}, g.title), el('p', {}, g.desc)));
-    // every game can also be played by a whole class: this opens a room for it
-    return el('div', { class: 'mc-wrap' }, card, NO_GROUP.has(g.id) || SAMPLE ? null :
-      el('button', { class: 'mc-group', title: 'العب مع مجموعة', 'aria-label': 'العب ' + g.title + ' مع مجموعة', onclick: () => go(`#/group/${li}/${g.id}`) },
-        iconEl('kids'), el('span', {}, 'مع مجموعة')));
-  }
-  // the coloring and the farm have no end, and reading aloud has its own level and needs the microphone,
-  // so these are not class games
-  const NO_GROUP = new Set(['color', 'farm', 'read']);
-  // the games a letter has (some need enough words or pictures) that a class can play together
-  function gamesFor(li) {
-    const L = LETTERS[li];
-    return CORE_GAMES.filter((g) => !ADVENTURE_CORE.includes(g.id) && (g.id !== 'build' || buildWords(L).length))
-      .concat(CORE_GAMES.filter((g) => ADVENTURE_CORE.includes(g.id) && ((g.id !== 'maze' && g.id !== 'room' && g.id !== 'space' && g.id !== 'race' && g.id !== 'puzzle' ) || wordsOf(L).filter((w) => w.image).length >= 2) && (g.id !== 'memory' || memoryWords(L).length >= 3) && (g.id !== 'recall' || memoryWords(L).length >= RECALL_MIN) && (g.id !== 'read' || readWords(L).length) && (g.id !== 'color' || colorPicsOf(L).length)), SCENE_GAMES).filter((g) => !NO_GROUP.has(g.id));
+    return card;
   }
   function letterPage(li) {
     const L = LETTERS[li];
@@ -599,12 +623,11 @@
   }
   function finish(li, gid, stars, line) {
     if (li == null || li < 0) return finishReview(stars, line);
-    if (GP && GP.playing && GP.playing.li === li && GP.playing.gid === gid) { recordStars(li, gid, stars); return groupDone(stars); }
     const { improved, newSticker } = recordStars(li, gid, stars);
     if (stars >= 2) { win(); confetti(); }
     const L = LETTERS[li];
     const next = GAMES[GAMES.findIndex((g) => g.id === gid) + 1];
-    openModal(el('div', { class: 'card modal-box' },
+    stickyModal(el('div', { class: 'card modal-box' },
       heroMascot(stars),
       starRow(stars, 'big-stars'),
       el('h2', {}, stars === 3 ? 'ممتاز!' : stars === 2 ? 'أحسنت!' : 'محاولة جيدة!'),
@@ -619,7 +642,7 @@
   }
   function finishReview(stars, line) {
     if (stars >= 2) { win(); confetti(); }
-    openModal(el('div', { class: 'card modal-box' },
+    stickyModal(el('div', { class: 'card modal-box' },
       heroMascot(stars),
       starRow(stars, 'big-stars'),
       el('h2', {}, stars === 3 ? 'مراجعة ممتازة!' : stars === 2 ? 'أحسنت!' : 'محاولة جيدة!'),
@@ -771,7 +794,7 @@
         left--;
         if (left === 0) {
           const stars = mistakes === 0 ? 3 : mistakes <= 2 ? 2 : 1;
-          setTimeout(() => finish(li, 'sort', stars, mistakes ? `رتّبت كل الكلمات! المحاولات الخاطئة: ${mistakes}` : 'رتّبت كل الكلمات بدون أي خطأ!'), 500);
+          wait(500).then(() => finish(li, 'sort', stars, mistakes ? `رتّبت كل الكلمات! المحاولات الخاطئة: ${mistakes}` : 'رتّبت كل الكلمات بدون أي خطأ!'));
         }
       } else {
         mistakes++; play('wrong'); track(li, false);
@@ -913,6 +936,7 @@
     const label = el('p', { class: 'prompt' });
     const fb = el('div', { class: 'feedback' });
     let i = 0, retries = 0, tries = 0, mask = null, zone = null, ink = null, drawing = false, lastPt = null, pending = false;
+    let busy = true;   // while the letter loads, and between the answer and the next letter
     const pcts = [];
     // the pen: its size and colour, kept for next time
     const SIZES = [{ w: 16, t: 'رفيع' }];
@@ -932,7 +956,7 @@
     }
     function load() {
       const g = glyphs[i];
-      dots.set(i, 'now'); tries = 0;
+      dots.set(i, 'now'); tries = 0; busy = false;
       label.textContent = `مرّر إصبعك على الحرف «${g}» حتى تلوّنه كله`;
       fb.className = 'feedback'; fb.textContent = '';
       mask = off((x) => { x.fillStyle = '#000'; text(x, g); });
@@ -979,9 +1003,11 @@
       return { cover: m ? mc / m : 0, outside: inkN ? out / inkN : 1, inkN };
     }
     async function check() {
+      if (busy) return;
       const { cover, outside, inkN } = score();
       if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'مرّر إصبعك على الحرف أولًا'; return; }
       const pc = Math.round(cover * 100);
+      busy = true;
       if (cover >= 0.6 && outside <= 0.3) {
         play('correct'); track(li, true); pcts.push(pc);
         fb.className = 'feedback good'; fb.textContent = (cover > 0.8 ? 'رائع! كتابة ممتازة' : 'أحسنت!') + ` — نسبتك ${pc}%`;
@@ -1002,7 +1028,7 @@
           dots.set(i, 'bad'); await wait(1400); i++;
           if (i < glyphs.length) load();
           else finish(li, 'trace', 1, 'أكملت التمرين، تدرّب أكثر لتحصل على نجوم أكثر.');
-        } else { await wait(900); ix.clearRect(0, 0, W, H); paint(); meter(); }
+        } else { await wait(900); ix.clearRect(0, 0, W, H); paint(); meter(); busy = false; }
       }
     }
     // the pen panel: size and colour
@@ -1028,7 +1054,7 @@
   /* ---------------- smart review ---------------- */
   function reviewLetters() {
     const p = prof();
-    const played = LETTERS.map((_, i) => i).filter((i) => i < FREE && p.stats.letters[i] || (p.progress[i] && Object.keys(p.progress[i]).length));
+    const played = LETTERS.map((_, i) => i).filter((i) => i < FREE && (p.stats.letters[i] || Object.keys(p.progress[i] || {}).length));
     const pool = played.length ? played : [0, 1, 2];
     // letters with more mistakes come up more often
     return pool.flatMap((i) => {
@@ -1048,7 +1074,8 @@
     let q = 0, score = 0;
     function question() {
       const li = pick(pool), L = LETTERS[li];
-      const kinds = ['form', 'pic'];
+      const kinds = ['form'];
+      if (L.words.length) kinds.push('pic');
       if (playable(L).length) kinds.push('where');
       const kind = pick(kinds);
       if (kind === 'where') {
@@ -1103,696 +1130,11 @@
     show();
   }
 
-  /* ---------------- challenge a friend: two children, two devices, over the internet ----------------
-     PeerJS joins the two browsers directly; its free public server only introduces them by the room number.
-     The child who makes the room (the host) chooses the letters and writes the questions, so both answer
-     the very same ones; each one answers at their own pace and sees the friend's score grow. */
-  const DUEL_N = 10;
-  const DUEL_ID = 'ashkal-alhuruf-duel-';
-  const PEER_SRC = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-  const NO_NET = 'تعذّر الاتصال. تأكد من أن الإنترنت يعمل، ثم حاول مرة أخرى.';
-  let peerLib = null;
-  let duelNote = '';   // a message for the next challenge page (the friend left, the room was full, ...)
-  const loadPeer = () => peerLib || (peerLib = new Promise((res, rej) => {
-    if (window.Peer) return res(window.Peer);
-    const s = el('script', { src: PEER_SRC });
-    s.onload = () => (window.Peer ? res(window.Peer) : rej(new Error('peer')));
-    s.onerror = () => { peerLib = null; s.remove(); rej(new Error('net')); };
-    document.head.append(s);
-  }));
-  const westernDigits = (s) => s.replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
-  const shakeIt = (n) => { n.classList.remove('shake-it'); void n.offsetWidth; n.classList.add('shake-it'); };
-  const clock = (ms) => { const s = Math.round(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-  // one question as plain data, so it can travel to the friend's device
-  function duelQuestion(li) {
-    const L = LETTERS[li];
-    const kinds = ['form'];
-    if (L.words.length) kinds.push('pic');
-    if (playable(L).length) kinds.push('where', 'where');
-    const kind = pick(kinds);
-    if (kind === 'where') {
-      const w = pick(playable(L));
-      return { li, kind, text: `أين حرف ${L.name} في كلمة «${w.word}»؟`, pic: w.image, w: { word: w.word, index: w.index },
-        opts: ['start', 'middle', 'end'].map((loc) => ({ label: LOC_LABEL[loc], ok: loc === w.loc })) };
-    }
-    if (kind === 'pic') {
-      const w = pick(L.words);
-      const fam = { 'ت': ['ت', 'ة'], 'أ': ['أ', 'ا', 'إ', 'آ'], 'ي': ['ي', 'ى'] }[L.letter] || [L.letter];
-      const others = shuffle(LETTERS.filter((x, k) => k !== li && x.words.length && !similarFor(L).includes(x.letter)))
-        .map((x) => pick(x.words)).filter((x) => !baseLetters(x.word).some((c) => fam.includes(c))).slice(0, nOpts(3) - 1);
-      return { li, kind, text: `أي صورة في كلمتها حرف ${L.name}؟`, pic: w.image,
-        opts: shuffle([{ img: w.image, label: w.word, ok: true }].concat(others.map((x) => ({ img: x.image, label: x.word, ok: false })))) };
-    }
-    const right = pick(letterGlyphs(L));
-    const wrong = shuffle(otherGlyphs(L)).slice(0, nOpts(3) - 1);
-    return { li, kind, text: `أي شكل من أشكال حرف ${L.name}؟`, right,
-      opts: shuffle([{ label: right, ok: true }].concat(wrong.map((g) => ({ label: g, ok: false })))) };
-  }
-  // ten different questions on the chosen letters, each letter in turn so none is left out
-  function duelSet(letters) {
-    const out = [], seen = new Set();
-    let order = [];
-    for (let tries = 0; out.length < DUEL_N && tries < 80; tries++) {
-      if (!order.length) order = shuffle(letters);
-      const Q = duelQuestion(order.pop());
-      const key = Q.text + '|' + (Q.pic || '') + '|' + (Q.right || '');
-      if (seen.has(key) && tries < 60) continue;
-      seen.add(key); out.push(Q);
-    }
-    return out;
-  }
-  // what comes from the other device is checked before it is shown
-  const cleanQuestion = (q) => ({
-    li: Number.isInteger(q.li) && LETTERS[q.li] ? q.li : -1,
-    kind: q.kind === 'pic' || q.kind === 'where' ? q.kind : 'form',
-    text: String(q.text || '').slice(0, 200),
-    w: q.w && typeof q.w.word === 'string' ? { word: q.w.word.slice(0, 40), index: Number(q.w.index) || 0 } : null,
-    pic: typeof q.pic === 'string' ? q.pic : '',
-    right: String(q.right || '').slice(0, 8),
-    opts: (Array.isArray(q.opts) ? q.opts : []).slice(0, 6).map((o) => ({ label: String((o && o.label) || '').slice(0, 40), img: o && typeof o.img === 'string' ? o.img : '', ok: !!(o && o.ok) })),
-  });
-
-  function duelPage() {
-    const me = prof();
-    const S = { alive: true, peer: null, conn: null, host: false, code: '', letters: [], foe: null, round: 0, qs: [], q: 0, score: 0, t0: 0, time: 0, done: false, foeQ: 0, foeScore: 0, foeDone: null, gone: false };
-    const box = el('div', { class: 'du-wrap fade-in' });
-    view.append(box);
-    cleanup = () => { S.alive = false; try { if (S.peer) S.peer.destroy(); } catch { /* already closed */ } };
-    const restart = (note) => { duelNote = note || ''; go('#/duel'); };
-    const send = (m) => { try { if (S.conn && S.conn.open) S.conn.send(m); } catch { /* the friend left */ } };
-
-    function screen(...kids) {
-      document.body.classList.remove('game-mode');
-      setTop('تحدَّ صديقك', '#/');
-      box.replaceChildren(...kids.filter(Boolean));
-      window.scrollTo(0, 0);
-    }
-    function waiting(title, text, extra) {
-      screen(el('section', { class: 'panel du-panel du-wait' },
-        S.foe ? el('div', { class: 'du-pair' }, avatar(avOf(me), 'md'), el('b', { class: 'du-vs' }, 'ضد'), avatar(S.foe.av, 'md')) : el('span', { class: 'du-spin', 'aria-hidden': 'true' }),
-        el('h2', {}, title), text ? el('p', {}, text) : null, extra || null,
-        el('button', { class: 'btn ghost', onclick: () => restart() }, 'إلغاء')));
-    }
-
-    /* first screen: make a room, or go into the friend's room */
-    function lobby(note) {
-      const inp = el('input', { class: 'name-input du-code-in', inputmode: 'numeric', maxlength: '4', placeholder: 'رقم الغرفة', autocomplete: 'off', 'aria-label': 'رقم الغرفة' });
-      const join = () => { const c = westernDigits(inp.value.trim()); if (!/^\d{4}$/.test(c)) { inp.focus(); return shakeIt(inp); } joinRoom(c); };
-      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') join(); });
-      screen(
-        el('section', { class: 'panel du-panel du-intro' },
-          el('div', { class: 'du-pair' }, avatar(avOf(me), 'md'), el('b', { class: 'du-vs' }, 'ضد'), el('span', { class: 'avatar md du-ask' }, '؟')),
-          el('h2', {}, 'تحدَّ صديقك'),
-          el('p', {}, `العب مع صديقك وهو في بيته: تجيبان عن الأسئلة العشرة نفسها، ومن يجمع نقاطًا أكثر يفوز. وإذا تساويتما فالأسرع هو الفائز.`)),
-        note ? el('p', { class: 'du-note' }, note) : null,
-        el('div', { class: 'du-choices' },
-          el('section', { class: 'card du-card' }, iconEl('trophy', 'du-ic'), el('h3', {}, 'أنشئ غرفة'),
-            el('p', {}, 'تختار الحروف، وتحصل على رقم ترسله إلى صديقك.'),
-            el('button', { class: 'btn orange', onclick: pickLetters }, 'أنشئ غرفة')),
-          el('section', { class: 'card du-card' }, iconEl('kids', 'du-ic'), el('h3', {}, 'ادخل غرفة صديقك'),
-            el('p', {}, 'اكتب الرقم الذي أرسله إليك صديقك.'), inp,
-            el('button', { class: 'btn green', onclick: join }, 'ادخل'))));
-    }
-
-    /* the host chooses the letters of the questions */
-    function pickLetters() {
-      const avail = LETTERS.map((_, i) => i).filter((i) => LETTERS[i].words.length || letterGlyphs(LETTERS[i]).length);
-      const sel = new Set(avail);
-      const all = el('button', { class: 'lv-btn', onclick: () => { const fill = sel.size !== avail.length; sel.clear(); if (fill) avail.forEach((i) => sel.add(i)); paint(); } }, 'كل الحروف');
-      const btns = avail.map((i) => el('button', { class: 'du-letter', 'aria-label': 'حرف ' + LETTERS[i].name, onclick: () => { if (sel.has(i)) sel.delete(i); else sel.add(i); paint(); } }, LETTERS[i].letter));
-      const grid = el('div', { class: 'du-letters' }, btns);
-      function paint() {
-        btns.forEach((b, k) => b.classList.toggle('on', sel.has(avail[k])));
-        all.classList.toggle('on', sel.size === avail.length);
-      }
-      paint();
-      screen(el('section', { class: 'panel du-panel' },
-        el('h2', {}, 'اختر حروف التحدي'),
-        el('p', {}, 'اضغط على الحروف التي تريد أن تكون الأسئلة عنها.'),
-        all, grid,
-        el('div', { class: 'modal-actions' },
-          el('button', { class: 'btn orange', onclick: () => { if (!sel.size) return shakeIt(grid); createRoom([...sel]); } }, 'أنشئ الغرفة'),
-          el('button', { class: 'btn ghost', onclick: () => lobby() }, 'رجوع'))));
-    }
-
-    async function createRoom(letters) {
-      S.host = true; S.letters = letters;
-      waiting('جارٍ إنشاء الغرفة…');
-      let Peer;
-      try { Peer = await loadPeer(); } catch { return S.alive && lobby(NO_NET); }
-      const open = (triesLeft) => {
-        if (!S.alive) return;
-        const code = String(1000 + Math.floor(Math.random() * 9000));
-        const peer = new Peer(DUEL_ID + code, { debug: 0 });
-        S.peer = peer;
-        peer.on('open', () => { if (!S.alive) return; S.code = code; roomReady(); });
-        peer.on('connection', (c) => {
-          if (S.conn) { c.on('open', () => { try { c.send({ t: 'full' }); } catch { /* gone */ } setTimeout(() => c.close(), 800); }); return; }
-          bind(c);
-        });
-        peer.on('disconnected', () => { if (S.alive && !S.conn) try { peer.reconnect(); } catch { /* destroyed */ } });
-        peer.on('error', (e) => {
-          if (!S.alive || S.conn) return;
-          if (e.type === 'unavailable-id' && triesLeft > 0) { peer.destroy(); open(triesLeft - 1); }
-          else if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error' || e.type === 'unavailable-id' || e.type === 'browser-incompatible') { peer.destroy(); lobby(NO_NET); }
-        });
-      };
-      open(5);
-    }
-    function roomReady() {
-      waiting('في انتظار صديقك…', 'أرسل هذا الرقم إلى صديقك، ثم انتظره هنا. سيبدأ التحدي عندما يدخل.',
-        el('div', { class: 'du-code', 'aria-label': 'رقم الغرفة ' + S.code }, [...S.code].map((d) => el('span', {}, d))));
-    }
-
-    async function joinRoom(code) {
-      S.host = false;
-      waiting('جارٍ الدخول إلى الغرفة…');
-      let Peer;
-      try { Peer = await loadPeer(); } catch { return S.alive && lobby(NO_NET); }
-      if (!S.alive) return;
-      const peer = new Peer({ debug: 0 });
-      S.peer = peer;
-      let timer = 0;
-      const fail = (note) => { clearTimeout(timer); if (!S.alive || S.conn) return; try { peer.destroy(); } catch { /* closed */ } lobby(note); };
-      peer.on('open', () => {
-        if (!S.alive) return;
-        timer = setTimeout(() => fail('تعذّر الوصول إلى جهاز صديقك. تأكد من الرقم، ثم جرّبا مرة أخرى.'), 20000);
-        bind(peer.connect(DUEL_ID + code, { reliable: true }), () => clearTimeout(timer));
-      });
-      peer.on('error', (e) => fail(e.type === 'peer-unavailable' ? 'لا توجد غرفة بهذا الرقم. تأكد من الرقم الذي أرسله صديقك.' : NO_NET));
-    }
-
-    function bind(c, opened) {
-      c.on('open', () => {
-        if (!S.alive) return c.close();
-        S.conn = c;
-        if (opened) opened();
-        send({ t: 'hello', name: me.name, av: avOf(me) });
-      });
-      c.on('data', onData);
-      c.on('close', lost);
-      c.on('error', lost);
-    }
-    function lost() {
-      if (!S.alive || S.gone || !S.conn) return;
-      S.gone = true;
-      const who = S.foe ? S.foe.name : 'صديقك';
-      closeModal();
-      document.body.classList.remove('game-mode');
-      openModal(el('div', { class: 'card modal-box' },
-        iconEl('kids', 'modal-ic'), el('h2', {}, 'انتهى الاتصال'), el('p', {}, `خرج ${who} من التحدي، أو انقطع الإنترنت.`),
-        el('div', { class: 'modal-actions' },
-          el('button', { class: 'btn green', onclick: () => restart() }, 'تحدٍّ جديد'),
-          el('button', { class: 'btn ghost', onclick: () => go('#/') }, 'الرئيسية'))));
-    }
-
-    function onData(m) {
-      if (!S.alive || !m || typeof m !== 'object') return;
-      if (m.t === 'full') return restart('في هذه الغرفة لاعبان بالفعل. اطلب من صديقك رقمًا جديدًا.');
-      if (m.t === 'hello') {
-        S.foe = { name: String(m.name || 'صديقك').slice(0, 20), av: String(m.av || '').slice(0, 30) };
-        if (S.host) return startRound();
-        return waiting(`أنت في غرفة ${S.foe.name}`, 'سيبدأ التحدي بعد لحظات…');
-      }
-      if (m.t === 'start' && !S.host && Array.isArray(m.qs) && m.qs.length) return begin(m.qs.slice(0, 20).map(cleanQuestion), Number(m.round) || 0);
-      if (m.t === 'again' && S.host && S.done && S.foeDone) return startRound();
-      if (m.round !== S.round) return;
-      if (m.t === 'ans') { S.foeQ = Math.min(S.qs.length, (Number(m.q) || 0) + 1); S.foeScore = Number(m.score) || 0; hud(); }
-      if (m.t === 'done') { S.foeQ = S.qs.length; S.foeDone = { score: Number(m.score) || 0, time: Number(m.time) || 0 }; S.foeScore = S.foeDone.score; hud(); if (S.done) result(); }
-    }
-
-    function startRound() {
-      const qs = duelSet(S.letters);
-      S.round++;
-      send({ t: 'start', round: S.round, qs });
-      begin(qs, S.round);
-    }
-
-    /* the game itself */
-    let dots = null, prompt = null, stage = null, chips = null;
-    function chip(p, who) {
-      const score = el('b', { class: 'du-score' }, '0'), bar = el('i');
-      const node = el('div', { class: 'du-chip ' + who }, avatar(p.av, 'sm'), el('span', { class: 'du-name' }, p.name), el('span', { class: 'du-bar' }, bar), score);
-      return { node, score, bar };
-    }
-    function hud() {
-      if (!chips) return;
-      const n = S.qs.length || 1;
-      chips.me.score.textContent = S.score; chips.me.bar.style.width = (100 * S.q / n) + '%';
-      chips.foe.score.textContent = S.foeScore; chips.foe.bar.style.width = (100 * S.foeQ / n) + '%';
-      chips.foe.node.classList.toggle('fin', !!S.foeDone);
-      chips.me.node.classList.toggle('fin', S.done);
-    }
-    async function begin(qs, round) {
-      Object.assign(S, { qs, round, q: 0, score: 0, time: 0, done: false, foeQ: 0, foeScore: 0, foeDone: null });
-      closeModal();
-      document.body.classList.add('game-mode');
-      box.classList.remove('fade-in');   // its transform would hold the players bar inside the box
-      setTop('تحدَّ صديقك', '#/');
-      dots = dotsBar(qs.length);
-      prompt = el('p', { class: 'prompt' }, 'استعد…');
-      stage = el('section', { class: 'card stage' });
-      chips = { me: chip({ name: me.name, av: avOf(me) }, 'me'), foe: chip(S.foe || { name: 'صديقك', av: '' }, 'foe') };
-      box.replaceChildren(el('div', { class: 'game-top' }, el('div', { class: 'q-progress' }, dots.node)), prompt,
-        el('div', { class: 'du-hud' }, chips.me.node, el('b', { class: 'du-vs' }, 'ضد'), chips.foe.node), stage);
-      hud();
-      for (const n of ['3', '2', '1']) {
-        stage.replaceChildren(el('div', { class: 'du-count' }, n));
-        tone([n === '1' ? 660 : 440], 0.15, 'sine', 0, 0.15);
-        await wait(800);
-        if (!S.alive || S.round !== round) return;
-      }
-      S.t0 = performance.now();
-      show();
-    }
-    function show() {
-      const Q = S.qs[S.q], round = S.round;
-      dots.set(S.q, 'now');
-      prompt.textContent = Q.text; say(Q.text.replace(/[«»؟]/g, ''));
-      const fb = el('div', { class: 'feedback' });
-      const pics = Q.kind === 'pic', glyph = Q.kind === 'form';
-      let locked = false;
-      const btns = Q.opts.map((o) => el('button', {
-        class: pics ? 'opt pic-opt' : 'opt' + (glyph ? ' glyph' : ''), onclick: async (e) => {
-          if (locked) return;
-          locked = true;
-          const ok = o.ok;
-          e.currentTarget.classList.add(ok ? 'right' : 'wrong');
-          play(ok ? 'correct' : 'wrong');
-          if (!ok) { const r = Q.opts.findIndex((x) => x.ok); if (r >= 0) btns[r].classList.add('right'); }
-          btns.forEach((x) => (x.disabled = true));
-          if (ok) S.score++;
-          track(Q.li, ok, ok ? null : Q.right || (LETTERS[Q.li] || {}).letter, glyph ? o.label : null);
-          dots.set(S.q, ok ? 'ok' : 'bad');
-          fb.className = 'feedback ' + (ok ? 'good' : 'bad');
-          fb.textContent = ok ? 'صحيح! +1' : 'ليست هذه الإجابة، الصحيحة باللون الأخضر';
-          send({ t: 'ans', round, q: S.q, score: S.score });
-          S.q++;
-          hud();
-          await wait(ok ? 900 : 1700);
-          if (!S.alive || S.round !== round) return;
-          if (S.q < S.qs.length) show(); else finishMine();
-        },
-      }, pics ? [el('img', { src: o.img, alt: o.label }), el('span', {}, o.label)] : o.label));
-      stage.replaceChildren(...[
-        !pics && Q.pic ? el('img', { class: 'main-pic', src: Q.pic, alt: '' }) : null,
-        Q.w ? wordNode(Q.w) : null,
-        el('div', { class: 'options' + (pics ? ' pic-options' : '') }, btns), fb].filter(Boolean));
-    }
-    function finishMine() {
-      S.done = true;
-      S.time = performance.now() - S.t0;
-      send({ t: 'done', round: S.round, score: S.score, time: S.time });
-      hud();
-      if (S.foeDone) return result();
-      prompt.textContent = 'انتهيت! انتظر صديقك';
-      stage.replaceChildren(el('div', { class: 'du-wait-box' },
-        el('span', { class: 'du-spin', 'aria-hidden': 'true' }),
-        el('h2', {}, `انتهيت! إجاباتك الصحيحة: ${S.score} من ${S.qs.length}`),
-        el('p', {}, `ننتظر ${S.foe ? S.foe.name : 'صديقك'} حتى يُنهي أسئلته…`)));
-    }
-    function result() {
-      const f = S.foeDone, n = S.qs.length;
-      const outcome = S.score !== f.score ? (S.score > f.score ? 1 : -1) : Math.abs(S.time - f.time) < 500 ? 0 : S.time < f.time ? 1 : -1;
-      const foeName = S.foe ? S.foe.name : 'صديقك';
-      if (outcome > 0) { win(); confetti(); }
-      const row = (name, av, score, time, best) => el('div', { class: 'du-row' + (best ? ' best' : '') },
-        avatar(av, 'sm'), el('b', { class: 'du-name' }, name), el('span', { class: 'du-pts' }, `${score} / ${n}`), el('span', { class: 'du-time' }, clock(time)));
-      const again = el('button', { class: 'btn green', onclick: () => {
-        if (S.host) return startRound();
-        send({ t: 'again', round: S.round });
-        again.disabled = true; again.textContent = `ننتظر ${foeName}…`;
-      } }, 'العب مرة أخرى');
-      openModal(el('div', { class: 'card modal-box du-result' },
-        heroMascot(outcome > 0 ? 3 : outcome === 0 ? 2 : 1),
-        el('h2', {}, outcome > 0 ? 'فزت! أنت البطل' : outcome === 0 ? 'تعادل! كلاكما بطل' : `فاز ${foeName}!`),
-        el('p', {}, S.score === f.score && outcome !== 0 ? 'جمعتما النقاط نفسها، فكان الفائز هو الأسرع.' : outcome < 0 ? 'محاولة جيدة! تستطيع أن تفوز في المرة القادمة.' : outcome > 0 ? 'أحسنت! جمعت نقاطًا أكثر من صديقك.' : 'أحسنتما!'),
-        el('div', { class: 'du-table' },
-          row(me.name, avOf(me), S.score, S.time, outcome >= 0),
-          row(foeName, S.foe ? S.foe.av : '', f.score, f.time, outcome <= 0)),
-        el('div', { class: 'modal-actions' }, again,
-          el('button', { class: 'btn ghost', onclick: () => go('#/') }, 'الخروج'))));
-    }
-
-    const note = duelNote; duelNote = '';
-    lobby(note);
-  }
-
-  /* ---------------- group play: one game for a whole class ----------------
-     The teacher opens a room from any game and sends its link. Every student opens the link on their own
-     device, writes a name and waits. When the teacher presses start, all of them play the same game on the
-     same level; every answer and the end of each game go to the teacher's device, which sends the ranking
-     (points, then time) back to everyone as soon as it changes. The teacher only watches.
-     Same PeerJS connection as the duel: the teacher's device is the room and the students connect to it. */
-  const GROUP_ID = 'ashkal-alhuruf-group-';
-  const GROUP_MAX = 60;
-  const groupPoints = (correct, wrong) => Math.max(0, correct * 10 - wrong * 3);
-  // the address of the web copy: the page itself when it is on a site, else the one the teacher wrote once
-  const WEB_URL = 'https://ahmedx93.github.io/ashkal/';
-  const onSite = () => /^https?:$/.test(location.protocol) && !/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
-  const webBase = () => (onSite() ? location.origin + location.pathname : (store.webUrl || WEB_URL)).replace(/#.*$/, '');
-  const groupLink = (code) => (webBase() ? webBase() + '#/join/' + code : '');
-  const cleanName = (s, def) => String(s || '').replace(/[<>]/g, '').trim().slice(0, 20) || def;
-  // finished first, best points first, the quicker one first; then the ones still playing
-  const rankRows = (rows) => rows.slice().sort((a, b) => (b.status === 'done') - (a.status === 'done') || b.points - a.points
-    || (a.status === 'done' ? a.time - b.time : 0) || a.name.localeCompare(b.name, 'ar'));
-  const STATUS = { wait: 'في الانتظار', late: 'ينتظر الجولة القادمة', play: 'يلعب الآن', left: 'خرج' };
-  function boardTable(rows, mine) {
-    if (!rows.length) return el('p', { class: 'gp-empty' }, 'لم يدخل أي طالب بعد.');
-    let rank = 0;
-    return el('div', { class: 'gp-board' },
-      el('div', { class: 'gp-row gp-head' }, el('span', { class: 'gp-rank' }, 'الترتيب'), el('span', { class: 'gp-who' }, 'الطالب'),
-        el('span', { class: 'gp-st' }, 'الحالة'), el('span', { class: 'gp-pts' }, 'النقاط'), el('span', { class: 'gp-time' }, 'الوقت')),
-      rankRows(rows).map((r) => {
-        const done = r.status === 'done';
-        if (done) rank++;
-        return el('div', { class: 'gp-row' + (done ? ' done r' + Math.min(rank, 4) : '') + (r.id === mine ? ' me' : '') },
-          el('span', { class: 'gp-rank' }, done ? el('b', {}, rank) : '–'),
-          el('span', { class: 'gp-who' }, avatar(r.av, 'sm'), el('b', {}, r.name), r.id === mine ? el('small', {}, '(أنت)') : null),
-          el('span', { class: 'gp-st' }, done ? starRow(r.stars) : r.status === 'play' ? el('span', { class: 'gp-live' }, `${STATUS.play} ✔ ${r.correct}  ✘ ${r.wrong}`) : STATUS[r.status] || ''),
-          el('span', { class: 'gp-pts' }, done || r.status === 'play' ? r.points : ''),
-          el('span', { class: 'gp-time' }, done ? clock(r.time) : ''));
-      }));
-  }
-  const boardRows = (players) => [...players.values()].map((p) => ({ id: p.id, name: p.name, av: p.av, status: p.status,
-    correct: p.correct, wrong: p.wrong, points: groupPoints(p.correct, p.wrong), stars: p.stars, time: p.time }));
-  const cleanRows = (rows) => (Array.isArray(rows) ? rows : []).slice(0, GROUP_MAX).map((r) => ({
-    id: String(r.id || ''), name: cleanName(r.name, 'طالب'), av: /^[a-z0-9_]+$/.test(r.av || '') ? r.av : '',
-    status: ['wait', 'late', 'play', 'done', 'left'].includes(r.status) ? r.status : 'wait',
-    correct: Number(r.correct) || 0, wrong: Number(r.wrong) || 0, points: Number(r.points) || 0,
-    stars: Math.max(0, Math.min(3, Number(r.stars) || 0)), time: Number(r.time) || 0 }));
-
-  /* the teacher's screen: the room, its link, the game, and the students */
-  function groupHost(li0, gid0) {
-    const S = { alive: true, peer: null, code: '', li: li0, gid: gid0, level: prof().level, round: 0, playing: false, players: new Map(), bt: 0, cheered: false };
-    cleanup = () => { S.alive = false; clearTimeout(S.bt); try { if (S.peer) S.peer.destroy(); } catch { /* closed */ } };
-    setTop('اللعب الجماعي', '#/letter/' + li0);
-    const send = (p, m) => { try { if (p.conn && p.conn.open) p.conn.send(m); } catch { /* the student left */ } };
-    const all = (m) => S.players.forEach((p) => send(p, m));
-    const shareBoard = () => { clearTimeout(S.bt); S.bt = setTimeout(() => all({ t: 'board', round: S.round, rows: boardRows(S.players) }), 250); };
-    const gameOf = () => GAMES.find((g) => g.id === S.gid);
-
-    const roomBox = el('section', { class: 'panel du-panel gp-room' });
-    const gameBox = el('section', { class: 'panel gp-game' });
-    const kidsBox = el('section', { class: 'panel gp-kids' });
-    view.append(el('div', { class: 'du-wrap gp-wrap fade-in' }, roomBox, gameBox, kidsBox));
-
-    function paintRoom(note) {
-      if (!S.code) {
-        roomBox.replaceChildren(note ? el('p', { class: 'du-note' }, note) : el('span', { class: 'du-spin', 'aria-hidden': 'true' }),
-          el('h2', {}, note ? 'لم تُنشأ الغرفة' : 'جارٍ إنشاء الغرفة…'),
-          note ? el('button', { class: 'btn orange', onclick: () => { paintRoom(); open(5); } }, 'حاول مرة أخرى') : null);
-        return;
-      }
-      const link = groupLink(S.code);
-      const linkIn = el('input', { class: 'name-input gp-link', readonly: '', value: link, 'aria-label': 'رابط الغرفة', onclick: (e) => e.target.select() });
-      const copy = el('button', { class: 'btn green', onclick: async () => {
-        try { await navigator.clipboard.writeText(link); } catch { linkIn.select(); document.execCommand('copy'); }
-        copy.textContent = 'تم النسخ ✔'; setTimeout(() => { copy.textContent = 'انسخ الرابط'; }, 1800);
-      } }, 'انسخ الرابط');
-      // the program on the computer cannot make a link by itself: the address of the web copy is needed once
-      const siteIn = el('input', { class: 'name-input gp-link', dir: 'ltr', placeholder: 'https://…', value: store.webUrl || WEB_URL, 'aria-label': 'رابط نسخة النت' });
-      const saveSite = () => {
-        const v = siteIn.value.trim();
-        if (!/^https?:\/\/\S+\.\S+/.test(v)) { siteIn.focus(); return shakeIt(siteIn); }
-        store.webUrl = v.replace(/#.*$/, ''); save(); paintRoom();
-      };
-      roomBox.replaceChildren(
-        el('h2', {}, 'رقم الغرفة'),
-        el('div', { class: 'du-code', 'aria-label': 'رقم الغرفة ' + S.code }, [...S.code].map((d) => el('span', {}, d))),
-        link ? el('div', { class: 'gp-share' }, linkIn, copy) : null,
-        link ? el('p', {}, 'أرسل الرابط إلى الطلاب، أو اطلب منهم أن يفتحوا «اللعب الجماعي» ويكتبوا رقم الغرفة. ابقَ في هذه الصفحة حتى تنتهي اللعبة.')
-          : el('div', { class: 'gp-site' },
-            el('p', {}, 'ليصنع البرنامج رابطًا للطلاب، اكتب هنا مرة واحدة رابط نسخة النت المرفوعة على الإنترنت. ويستطيع الطلاب الآن الدخول من «اللعب الجماعي» بكتابة رقم الغرفة.'),
-            el('div', { class: 'gp-share' }, siteIn, el('button', { class: 'btn orange', onclick: saveSite }, 'احفظ الرابط'))));
-    }
-
-    function paintGame() {
-      const L = LETTERS[S.li];
-      const letterSel = el('select', { class: 'gp-select', 'aria-label': 'الحرف', disabled: S.playing ? '' : null, onchange: (e) => {
-        S.li = Number(e.target.value);
-        if (!gamesFor(S.li).some((g) => g.id === S.gid)) S.gid = gamesFor(S.li)[0].id;
-        paintGame(); tellLobby();
-      } }, LETTERS.map((x, i) => el('option', { value: i, selected: i === S.li ? '' : null }, 'حرف ' + x.name)));
-      const gameSel = el('select', { class: 'gp-select', 'aria-label': 'اللعبة', disabled: S.playing ? '' : null, onchange: (e) => { S.gid = e.target.value; paintGame(); tellLobby(); } },
-        gamesFor(S.li).map((g) => el('option', { value: g.id, selected: g.id === S.gid ? '' : null }, g.title)));
-      const lv = Object.keys(LEVELS).map((k) => el('button', { class: 'lv-btn' + (k === S.level ? ' on' : ''), disabled: S.playing ? '' : null, onclick: () => { S.level = k; paintGame(); tellLobby(); } }, LEVELS[k].name));
-      const n = [...S.players.values()].filter((p) => p.status !== 'left').length;
-      const done = [...S.players.values()].filter((p) => p.status === 'done').length;
-      const inRound = [...S.players.values()].filter((p) => p.status === 'play' || p.status === 'done').length;
-      gameBox.replaceChildren(
-        el('div', { class: 'gp-pick' },
-          el('label', {}, el('span', {}, 'الحرف'), letterSel),
-          el('label', {}, el('span', {}, 'اللعبة'), gameSel),
-          el('div', { class: 'gp-lv' }, el('span', {}, 'المستوى'), lv)),
-        el('div', { class: 'gp-go' },
-          S.playing
-            ? el('p', { class: 'gp-state' }, done >= inRound && inRound ? `انتهى كل الطلاب من «${gameOf().title}»!` : `الجولة ${S.round}: «${gameOf().title}» — حرف ${L.name}. أنهى ${done} من ${inRound}.`)
-            : el('p', { class: 'gp-state' }, n ? `في الغرفة ${n} ${n > 2 && n < 11 ? 'طلاب' : 'طالب'}. اضغط «ابدأ» عندما يدخل الجميع.` : 'ننتظر دخول الطلاب…'),
-          S.playing ? el('button', { class: 'btn orange', onclick: newRound }, 'جولة جديدة')
-            : el('button', { class: 'btn green gp-start', disabled: n ? null : '', onclick: start }, 'ابدأ اللعبة ▶')));
-    }
-    function paintKids() {
-      const rows = boardRows(S.players);
-      kidsBox.replaceChildren(secTitle('trophy', 'ترتيب الطلاب', el('small', { class: 'sec-note' }, 'النقاط: ١٠ لكل إجابة صحيحة، وتنقص ٣ لكل خطأ')), boardTable(rows));
-    }
-    const paint = () => { if (!S.alive) return; paintGame(); paintKids(); };
-    const tellLobby = () => all({ t: 'lobby', game: info() });
-    const info = () => ({ title: gameOf().title, letter: LETTERS[S.li].name, level: LEVELS[S.level].name });
-
-    function start() {
-      if (S.playing || !S.alive) return;
-      S.round++; S.playing = true; S.cheered = false;
-      const msg = { t: 'start', round: S.round, li: S.li, gid: S.gid, level: S.level, game: info() };
-      S.players.forEach((p) => {
-        if (p.status === 'left') return;
-        Object.assign(p, { status: 'play', correct: 0, wrong: 0, stars: 0, time: 0 });
-        send(p, msg);
-      });
-      paint(); shareBoard();
-    }
-    function newRound() {
-      S.playing = false;
-      S.players.forEach((p, id) => { if (p.status === 'left' || !p.conn || !p.conn.open) S.players.delete(id); else Object.assign(p, { status: 'wait', correct: 0, wrong: 0, stars: 0, time: 0 }); });
-      tellLobby(); paint(); shareBoard();
-    }
-
-    function open(triesLeft) {
-      loadPeer().then((Peer) => {
-        if (!S.alive) return;
-        const code = String(1000 + Math.floor(Math.random() * 9000));
-        const peer = new Peer(GROUP_ID + code, { debug: 0 });
-        S.peer = peer;
-        peer.on('open', () => { if (!S.alive) return; S.code = code; paintRoom(); paint(); });
-        peer.on('connection', (c) => {
-          c.on('open', () => {
-            if (!S.alive) return c.close();
-            if (S.players.size >= GROUP_MAX) { try { c.send({ t: 'full' }); } catch { /* gone */ } return setTimeout(() => c.close(), 800); }
-          });
-          c.on('data', (m) => onData(c, m));
-          const gone = () => {
-            const p = S.players.get(c.peer);
-            if (!p || !S.alive) return;
-            if (S.playing && p.status === 'done') return;   // a finished student keeps the place in the ranking
-            if (S.playing && p.status === 'play') p.status = 'left';
-            else S.players.delete(c.peer);
-            paint(); shareBoard();
-          };
-          c.on('close', gone); c.on('error', gone);
-        });
-        peer.on('disconnected', () => { if (S.alive) try { peer.reconnect(); } catch { /* destroyed */ } });
-        peer.on('error', (e) => {
-          if (!S.alive || S.code) return;
-          try { peer.destroy(); } catch { /* closed */ }
-          if (e.type === 'unavailable-id' && triesLeft > 0) open(triesLeft - 1); else paintRoom(NO_NET);
-        });
-      }).catch(() => S.alive && paintRoom(NO_NET));
-    }
-    function onData(c, m) {
-      if (!S.alive || !m || typeof m !== 'object') return;
-      let p = S.players.get(c.peer);
-      if (m.t === 'hello') {
-        if (!p) { p = { id: c.peer, conn: c, correct: 0, wrong: 0, stars: 0, time: 0 }; S.players.set(c.peer, p); }
-        Object.assign(p, { conn: c, name: cleanName(m.name, 'طالب'), av: /^[a-z0-9_]+$/.test(m.av || '') ? m.av : '', status: S.playing ? 'late' : 'wait' });
-        send(p, { t: 'welcome', playing: S.playing, game: info() });
-        paint(); shareBoard();
-        return;
-      }
-      if (!p || Number(m.round) !== S.round || !S.playing || (p.status !== 'play' && p.status !== 'done')) return;
-      const num = (v, max) => Math.max(0, Math.min(max, Number(v) || 0));
-      if (m.t === 'ans' && p.status === 'play') { p.correct = num(m.correct, 999); p.wrong = num(m.wrong, 999); }
-      if (m.t === 'done' && p.status === 'play') {
-        Object.assign(p, { status: 'done', correct: num(m.correct, 999), wrong: num(m.wrong, 999), stars: num(m.stars, 3), time: num(m.time, 36e5) });
-        pop();
-      }
-      const inRound = [...S.players.values()].filter((x) => x.status === 'play' || x.status === 'done');
-      if (!S.cheered && inRound.length && inRound.every((x) => x.status === 'done')) { S.cheered = true; win(); confetti(); }
-      paint(); shareBoard();
-    }
-
-    paintRoom(); paint();
-    open(5);
-  }
-
-  /* the student's side: join with the room number, wait, play, then see the ranking */
-  function leaveGroup() {
-    if (!GP) return;
-    const g = GP; GP = null;
-    g.alive = false;
-    try { if (g.peer) g.peer.destroy(); } catch { /* closed */ }
-  }
-  function groupSend(m) { try { if (GP && GP.conn && GP.conn.open) GP.conn.send(m); } catch { /* the teacher left */ } }
-  function groupAnswer(ok) {
-    const p = GP.playing;
-    if (ok) p.correct++; else p.wrong++;
-    groupSend({ t: 'ans', round: p.round, correct: p.correct, wrong: p.wrong });
-  }
-  function groupDone(stars) {
-    const p = GP.playing;
-    GP.playing = null;
-    GP.done = { round: p.round, stars, correct: p.correct, wrong: p.wrong, points: groupPoints(p.correct, p.wrong), time: performance.now() - p.t0 };
-    groupSend({ t: 'done', round: p.round, stars, correct: p.correct, wrong: p.wrong, time: GP.done.time });
-    if (stars >= 2) { win(); confetti(); }
-    go('#/join/' + GP.code);
-  }
-
-  function joinPage(code) {
-    code = westernDigits(code || '');
-    if (GP && GP.code === code) return groupScreen();
-    leaveGroup();
-    setTop('اللعب الجماعي', '#/');
-    const me = prof();
-    const codeIn = el('input', { class: 'name-input du-code-in', inputmode: 'numeric', maxlength: '4', placeholder: 'رقم الغرفة', autocomplete: 'off', 'aria-label': 'رقم الغرفة', value: /^\d{4}$/.test(code) ? code : '' });
-    const nameIn = el('input', { class: 'name-input gp-name-in', maxlength: '20', placeholder: 'اكتب اسمك', 'aria-label': 'اسمك', value: store.groupName || (me.name !== 'بطل' ? me.name : '') });
-    const note = el('p', { class: 'du-note', hidden: '' });
-    const btn = el('button', { class: 'btn green', onclick: () => {
-      const c = westernDigits(codeIn.value.trim()), name = nameIn.value.trim();
-      if (!/^\d{4}$/.test(c)) { codeIn.focus(); return shakeIt(codeIn); }
-      if (!name) { nameIn.focus(); return shakeIt(nameIn); }
-      store.groupName = cleanName(name, ''); save();
-      connect(c, cleanName(name, 'طالب'));
-    } }, 'ادخل الغرفة');
-    [codeIn, nameIn].forEach((n) => n.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); }));
-    const form = el('section', { class: 'panel du-panel gp-join' },
-      el('div', { class: 'du-pair' }, avatar(avOf(me), 'md')),
-      el('h2', {}, 'اللعب الجماعي'),
-      el('p', {}, 'اكتب رقم الغرفة الذي أرسله المعلم، واكتب اسمك، ثم انتظر حتى يبدأ المعلم اللعبة.'),
-      note,
-      el('div', { class: 'gp-fields' }, codeIn, nameIn), btn,
-      onSite() ? '' : el('p', { class: 'gp-tip' }, 'للمعلم: افتح أي حرف، واضغط «مع مجموعة» على اللعبة التي تريدها، لتحصل على رابط ترسله إلى الطلاب.'));
-    view.append(el('div', { class: 'du-wrap fade-in' }, form));
-    (/^\d{4}$/.test(code) && !store.groupName && !nameIn.value ? nameIn : codeIn.value ? nameIn : codeIn).focus();
-
-    function connect(c, name) {
-      btn.disabled = true; btn.textContent = 'جارٍ الدخول…'; note.hidden = true;
-      const fail = (t) => { leaveGroup(); if (!form.isConnected) return go('#/join/' + c); btn.disabled = false; btn.textContent = 'ادخل الغرفة'; note.textContent = t; note.hidden = false; };
-      loadPeer().then((Peer) => {
-        if (!form.isConnected) return;
-        const g = GP = { alive: true, code: c, name, av: avOf(me), peer: new Peer({ debug: 0 }), conn: null, info: null, board: [], playing: null, done: null, started: false, render: null };
-        let timer = 0;
-        g.peer.on('open', () => {
-          if (!g.alive) return;
-          timer = setTimeout(() => fail('تعذّر الوصول إلى غرفة المعلم. تأكد من الرقم، ثم حاول مرة أخرى.'), 20000);
-          const conn = g.peer.connect(GROUP_ID + c, { reliable: true });
-          conn.on('open', () => { clearTimeout(timer); if (!g.alive) return conn.close(); g.conn = conn; conn.send({ t: 'hello', name, av: g.av }); });
-          conn.on('data', (m) => groupData(g, m));
-          const lost = () => groupLost(g);
-          conn.on('close', lost); conn.on('error', lost);
-        });
-        g.peer.on('error', (e) => { clearTimeout(timer); if (!g.alive || g.conn) return; fail(e.type === 'peer-unavailable' ? 'لا توجد غرفة بهذا الرقم. تأكد من الرقم الذي أرسله المعلم.' : NO_NET); });
-      }).catch(() => fail(NO_NET));
-    }
-  }
-  function groupLost(g) {
-    if (!g.alive || GP !== g) return;
-    leaveGroup();
-    closeModal();
-    document.body.classList.remove('game-mode');
-    openModal(el('div', { class: 'card modal-box' },
-      iconEl('kids', 'modal-ic'), el('h2', {}, 'انتهت الغرفة'), el('p', {}, 'أغلق المعلم الغرفة، أو انقطع الإنترنت.'),
-      el('div', { class: 'modal-actions' }, el('button', { class: 'btn green', onclick: () => go('#/') }, 'الرئيسية'))));
-  }
-  function groupData(g, m) {
-    if (!g.alive || GP !== g || !m || typeof m !== 'object') return;
-    if (m.t === 'full') { leaveGroup(); return toast('الغرفة ممتلئة.', true); }
-    if (m.game && typeof m.game === 'object') g.info = { title: cleanName(m.game.title, ''), letter: cleanName(m.game.letter, ''), level: cleanName(m.game.level, '') };
-    if (m.t === 'welcome') { g.late = !!m.playing; if (location.hash !== '#/join/' + g.code) go('#/join/' + g.code); else groupScreen(); return; }
-    if (m.t === 'lobby') {
-      g.playing = null; g.done = null; g.late = false; g.board = g.board.map((r) => Object.assign(r, { status: 'wait' }));
-      if (location.hash !== '#/join/' + g.code) go('#/join/' + g.code); else groupScreen();
-      return;
-    }
-    if (m.t === 'board') { g.board = cleanRows(m.rows); if (g.render) g.render(); return; }
-    if (m.t === 'start' && LETTERS[m.li] && GAMES.some((x) => x.id === m.gid)) {
-      g.done = null; g.late = false;
-      g.next = { round: Number(m.round) || 0, li: Number(m.li), gid: String(m.gid), level: LEVELS[m.level] ? m.level : 'normal' };
-      if (location.hash !== '#/join/' + g.code) go('#/join/' + g.code); else groupScreen();
-    }
-  }
-  // the student's room screen: waiting, the count before the game, or the ranking after it
-  function groupScreen() {
-    const g = GP;
-    setTop('اللعب الجماعي', '#/');
-    document.body.classList.remove('game-mode');
-    const box = el('div', { class: 'du-wrap gp-wrap fade-in' });
-    view.replaceChildren(box);
-    cleanup = () => { if (g.render === render) g.render = null; };
-    const mine = g.peer && g.peer.id;
-    const gameLine = () => (g.info ? `اللعبة: «${g.info.title}» — حرف ${g.info.letter} — مستوى ${g.info.level}` : '');
-    function render() {
-      if (!box.isConnected) return;
-      if (g.next) return;
-      const d = g.done;
-      if (d) {
-        const others = g.board.filter((r) => r.status === 'play').length;
-        box.replaceChildren(
-          el('section', { class: 'panel du-panel gp-mine' },
-            starRow(d.stars, 'big-stars'),
-            el('h2', {}, d.stars === 3 ? 'ممتاز!' : d.stars === 2 ? 'أحسنت!' : 'محاولة جيدة!'),
-            el('div', { class: 'gp-stats' },
-              el('div', {}, el('b', {}, d.points), el('small', {}, 'نقطة')),
-              el('div', {}, el('b', {}, clock(d.time)), el('small', {}, 'الوقت')),
-              el('div', {}, el('b', {}, d.correct), el('small', {}, 'صحيحة')),
-              el('div', {}, el('b', {}, d.wrong), el('small', {}, 'خطأ'))),
-            el('p', {}, others ? `ما زال ${others} ${others > 2 && others < 11 ? 'طلاب يلعبون' : 'طالب يلعب'}، والترتيب يتغير أمامك.` : 'انتهى الجميع! انتظر المعلم ليبدأ جولة جديدة.')),
-          el('section', { class: 'panel gp-kids' }, secTitle('trophy', 'الترتيب'), boardTable(g.board, mine)));
-        return;
-      }
-      const kids = g.board.filter((r) => r.status !== 'left');
-      box.replaceChildren(el('section', { class: 'panel du-panel du-wait' },
-        el('span', { class: 'du-spin', 'aria-hidden': 'true' }),
-        el('h2', {}, g.late ? 'بدأت الجولة قبل دخولك' : `أهلًا يا ${g.name}!`),
-        el('p', {}, g.late ? 'ستلعب مع زملائك في الجولة القادمة. انتظر قليلًا…' : 'أنت في الغرفة. انتظر حتى يبدأ المعلم اللعبة…'),
-        g.info ? el('p', { class: 'gp-game-line' }, gameLine()) : null,
-        kids.length ? el('div', { class: 'gp-in' }, kids.map((r) => el('span', { class: 'gp-kid' + (r.id === mine ? ' me' : '') }, avatar(r.av, 'sm'), r.name))) : null,
-        el('button', { class: 'btn ghost', onclick: () => go('#/') }, 'اخرج من الغرفة')));
-    }
-    g.render = render;
-    if (g.next) return countdown();
-    render();
-
-    async function countdown() {
-      const n = g.next;
-      closeModal();
-      const num = el('div', { class: 'du-count' }, '3');
-      box.replaceChildren(el('section', { class: 'panel du-panel' }, el('h2', {}, 'استعد!'), g.info ? el('p', {}, gameLine()) : null, num));
-      for (const k of ['3', '2', '1']) {
-        num.textContent = k; num.classList.remove('du-count'); void num.offsetWidth; num.classList.add('du-count');
-        tone([k === '1' ? 660 : 440], 0.15, 'sine', 0, 0.15);
-        await wait(800);
-        if (GP !== g || g.next !== n || !box.isConnected) return;
-      }
-      g.next = null;
-      g.playing = Object.assign({ correct: 0, wrong: 0, t0: performance.now() }, n);
-      go(`#/game/${n.li}/${n.gid}`);
-    }
-  }
-
   /* ---------------- stickers & certificates ---------------- */
   function stickersPage(hl) {
     setTop('ألبوم الملصقات', '#/');
     const p = prof();
-    const hi = hl != null ? Number(hl) : -1;
+    const hi = hl != null ? letterAt(hl) : -1;
     view.append(
       el('section', { class: 'panel album-head' }, iconEl('gift', 'album-ic'),
         el('div', {}, el('h2', {}, `ألبوم ${p.name}`), el('p', {}, `معك ${p.stickers.length} من ${FREE} ${FREE > 2 && FREE < 11 ? 'ملصقات' : 'ملصقًا'}. أنهِ ألعاب أي حرف لتحصل على ملصقه!`)),
@@ -1812,8 +1154,8 @@
   function certPage(arg) {
     const p = prof();
     const all = arg === 'all';
-    const li = all ? -1 : Number(arg);
-    if (!all && !LETTERS[li]) return go('#/stickers');
+    const li = all ? -1 : letterAt(arg);
+    if (!all && li < 0) return go('#/stickers');
     setTop('الشهادة', '#/stickers');
     const date = new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' });
     view.append(
@@ -1888,7 +1230,7 @@
   function chooseHero(then, title = 'من سيمشي في المتاهة؟') {
     const opt = (who, label) => el('button', { class: 'hero-opt', onclick: () => { prof().gender = who; save(); updateTotal(); closeModal(); then(who); } },
       el('img', { class: 'hero-face', src: `portraits/${who}.webp`, alt: '' }), el('b', {}, label));
-    openModal(el('div', { class: 'card modal-box' },
+    stickyModal(el('div', { class: 'card modal-box' },
       el('h2', {}, title),
       el('p', {}, 'اختر شخصيتك:'),
       el('div', { class: 'hero-choice' }, opt('boy', 'ولد'), opt('girl', 'بنت'))));
@@ -2678,7 +2020,7 @@
       { id: 'palm', name: 'نخلة', price: 4500, every: 300, gain: 1700, prod: 'dates', what: 'بلح' },
     ],
     animals: [
-      { id: 'chicken', name: 'فرخة', price: 1500, every: 60, gain: 400, prod: 'egg', what: 'بيض', home: 'coop', w: 58, h: 58 },
+      { id: 'chicken', name: 'دجاجة', price: 1500, every: 60, gain: 400, prod: 'egg', what: 'بيض', home: 'coop', w: 58, h: 58 },
       { id: 'duck', name: 'بطة', price: 2000, every: 120, gain: 600, prod: 'feather', what: 'ريش', home: 'coop', w: 58, h: 58 },
       { id: 'sheep', name: 'خروف', price: 3000, every: 120, gain: 800, prod: 'wool', what: 'صوف', home: 'barn', w: 84, h: 69 },
       { id: 'goat', name: 'معزة', price: 3500, every: 180, gain: 1000, prod: 'cheese', what: 'جبنة', home: 'barn', w: 84, h: 72 },
@@ -2686,7 +2028,7 @@
       { id: 'horse', name: 'حصان', price: 6000, every: 240, gain: 1600, prod: 'horseshoe', what: 'حدوة ذهبية', home: 'stable', w: 104, h: 90 },
     ],
     homes: [
-      { id: 'coop', name: 'بيت الفراخ', price: 2000, cap: 6, holds: 'الفراخ والبط', fw: 3, fh: 2, aw: 220, ah: 170, dy: -4 },
+      { id: 'coop', name: 'بيت الدجاج', price: 2000, cap: 6, holds: 'الدجاج والبط', fw: 3, fh: 2, aw: 220, ah: 170, dy: -4 },
       { id: 'barn', name: 'الحظيرة', price: 5000, cap: 6, holds: 'الخرفان والمعيز والبقر', fw: 4, fh: 3, aw: 290, ah: 250, dy: -6 },
       { id: 'stable', name: 'الإسطبل', price: 6000, cap: 3, holds: 'الأحصنة', fw: 3, fh: 3, aw: 220, ah: 220, dy: -6 },
     ],
@@ -2700,7 +2042,7 @@
       { id: 'lamp', name: 'فانوس', price: 250, fw: 1, fh: 1, aw: 40, ah: 120, dy: -10, info: 'يضيء المزرعة' },
       { id: 'scarecrow', name: 'فزّاعة', price: 300, fw: 1, fh: 1, aw: 70, ah: 112, dy: -8, info: 'تخيف العصافير' },
       { id: 'bench', name: 'دكّة', price: 400, fw: 2, fh: 1, aw: 130, ah: 70, dy: -6, info: 'تجلس عليها لترتاح' },
-      { id: 'well', name: 'بير مية', price: 800, fw: 2, fh: 2, aw: 130, ah: 140, dy: -10, info: 'ماء للمزرعة' },
+      { id: 'well', name: 'بئر ماء', price: 800, fw: 2, fh: 2, aw: 130, ah: 140, dy: -10, info: 'ماء للمزرعة' },
       { id: 'pond', name: 'بركة', price: 1200, fw: 3, fh: 2, aw: 216, ah: 120, floor: true, info: 'بركة ماء جميلة' },
     ],
   };
@@ -2788,7 +2130,6 @@
     const ART = window.FARM_ART;
     const p = prof();
     const farm = (p.farm = p.farm || { coins: 0, items: [], seq: 1 });
-    const who = heroOf(p) || 'boy';
     if (!ART) { const w = el('section', {}); view.append(w); return emptyGame(w); }
     const now = () => Date.now();
 
@@ -2821,6 +2162,10 @@
       }
       return null;
     }
+    farm.coins = intIn(farm.coins, 0, 1e9);
+    farm.items = (Array.isArray(farm.items) ? farm.items : []).filter((it) => isObj(it) && fmDef(it.k, it.id) && Number.isInteger(it.c) && Number.isInteger(it.r));
+    farm.items.forEach((it) => { it.t = numIn(it.t, 0, now()); });
+    farm.seq = farm.items.reduce((n, it) => Math.max(n, intIn(it.n, 0, 1e9) + 1), intIn(farm.seq, 1, 1e9));
     // a farm from the first version of the game had a small field: spread it on the new land
     if (farm.v !== 2) {
       const old = farm.items;
@@ -2835,7 +2180,6 @@
       });
       save();
     }
-    farm.items = farm.items.filter((it) => fmDef(it.k, it.id));
     grid.fill(null);
     farm.items.forEach((it) => { if (it.k !== 'animal') mark(it, it); });
 
@@ -2910,50 +2254,10 @@
         camReady = true;
         CAM.s = Math.min(vpW() / 1150, vpH() / 760);
         clampCam();
-        lookAt(HR.x, HR.y - 120);
+        lookAt(FM_W / 2, FM_Y0 + 30);
       } else clampCam();
     });
     ro.observe(vp);
-
-    /* ----- the hero walks on the grass ----- */
-    const heroEl = el('div', { class: 'fm-hero' }, el('i', { class: 'mz-shadow' }), el('div', { class: 'fm-spr' }));
-    const spr = heroEl.lastChild;
-    const HR = { x: FM_X0 + FM_COLS * FM_CW / 2, y: FM_Y0 + 150, anim: '', t0: 0, walk: null };
-    function setAnim(a) {
-      if (HR.anim === a) return;
-      HR.anim = a; HR.t0 = performance.now();
-      spr.style.backgroundImage = `url(${heroSrc(who, a)})`;
-      spr.style.backgroundSize = `${HERO_FRAMES[a] * 100}% 100%`;
-    }
-    setAnim('down');
-    function drawHero(t) {
-      heroEl.style.left = HR.x - 34 + 'px';
-      heroEl.style.top = HR.y - 80 + 'px';
-      heroEl.style.zIndex = Math.round(HR.y) + 1;
-      const n = HERO_FRAMES[HR.anim];
-      const moving = !!HR.walk || HR.anim === 'happy';
-      const f = moving ? Math.floor((t - HR.t0) / (HR.anim === 'happy' ? 110 : 130)) % n : 0;
-      spr.style.backgroundPosition = `${n > 1 ? (f / (n - 1)) * 100 : 0}% 0`;
-    }
-    // walk to a point; resolves on arrival (a new walk cancels the old one)
-    function walkTo(x, y) {
-      return Promise.resolve(false); // the farm has no walking hero any more
-      x = Math.max(36, Math.min(FM_W - 36, x)); y = Math.max(FM_Y0 + 6, Math.min(FM_H - 14, y));
-      if (HR.walk) HR.walk.res(false);
-      return new Promise((res) => {
-        const dx = x - HR.x, dy = y - HR.y, d = Math.hypot(dx, dy);
-        if (d < 4) { HR.walk = null; res(true); return; }
-        setAnim(Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : (dy < 0 ? 'up' : 'down'));
-        HR.walk = { x0: HR.x, y0: HR.y, x, y, t0: performance.now(), dur: (d / 280) * 1000, res };
-      });
-    }
-    async function cheer() {
-      return;
-      setAnim('happy');
-      await wait(900);
-      if (!HR.walk && alive) setAnim('down');
-    }
-    const besideRec = (rec) => walkTo(rec.cx + rec.g.aw * 0.35 + 22, rec.by + 8);
 
     /* ----- the things on the farm ----- */
     const IMGS = {};
@@ -3145,12 +2449,6 @@
     const tick = (t) => {
       if (!alive) return;
       const dt = Math.min(0.05, (t - lastT) / 1000); lastT = t;
-      const w = HR.walk;
-      if (w) {
-        const k = Math.min(1, (t - w.t0) / w.dur);
-        HR.x = w.x0 + (w.x - w.x0) * k; HR.y = w.y0 + (w.y - w.y0) * k;
-        if (k >= 1) { HR.walk = null; setAnim('down'); w.res(true); }
-      }
       anims.forEach((r) => stepAnimal(r, t, dt));
       raf = requestAnimationFrame(tick);
     };
@@ -3189,14 +2487,12 @@
       const it = rec.it, d = fmDef(it.k, it.id);
       if (it.k === 'home') {
         tip(rec, `${d.name}: فيه ${fmNum(kidsOf(it).length)} من ${fmNum(d.cap)}`);
-        besideRec(rec);
         return;
       }
-      if (!producer(it)) { besideRec(rec); return; }
+      if (!producer(it)) return;
       if (!isReady(it)) {
-        const what = it.k === 'crop' ? `${d.name} ما زال ينمو` : `${d.name} ${it.k === 'tree' ? 'هتطلّع' : 'هيجيب'} ${d.what}`;
+        const what = it.k === 'crop' ? `${d.name} ما زال ينمو` : `${d.name}: ${d.what} في الطريق`;
         tip(rec, `${what}… باقي ${fmLeft(leftSecs(it))}`);
-        besideRec(rec);
         return;
       }
       collect(rec);
@@ -3366,7 +2662,6 @@
       layoutChanged(cellsOf(it));
       rec.n.classList.add('fm-pop');
       pop();
-      besideRec(rec);
       if (!d.many) toast(kind === 'home' ? `بنيت ${d.name}! اشترِ حيوانات لتعيش فيه` : kind === 'decor' ? `وضعت ${d.name}!` : `زرعت ${d.name}!`);
       if (farm.coins < d.price) { stopPlacing(); toast('انتهى الذهب! أجب عن الأسئلة لتكسب المزيد'); }
     }
@@ -3431,8 +2726,7 @@
       rec.n.classList.add('fm-pop');
       lookAt(rec.cx, rec.by - 60);
       pop();
-      besideRec(rec).then((ok) => { if (ok && alive) cheer(); });
-      toast(`اشتريت ${d.name}! تعيش في ${fmDef('home', h.id).name}`.replace('عايشة', d.id === 'sheep' || d.id === 'horse' ? 'عايش' : 'عايشة'));
+      toast(`اشتريت ${d.name}! المسكن: ${fmDef('home', h.id).name}`);
       animalBar(d);
     }
     // after buying an animal, a bar lets the child buy another one straight away
@@ -3517,7 +2811,6 @@
       const rec = recOf(target);
       if (mode === 'design') { if (rec) { pop(); select(rec); } else clearSel(); return; }
       if (rec && !(rec.g.floor && rec.it.k === 'decor')) useItem(rec);
-      else walkTo(wx, wy + 20);
     }
 
     /* ----- the shop ----- */
@@ -3610,15 +2903,15 @@
       const skipBtn = el('button', { class: 'btn ghost', onclick: () => { pop(); next(false, true); } }, 'سؤال آخر');
       const box = el('div', { class: 'card modal-box fm-quiz' + (lv.id === 'easy' ? '' : ' fm-quiz-' + lv.id) }, head, title, body, fb,
         el('div', { class: 'options' }, skipBtn, el('button', { class: 'btn ghost', onclick: () => endQuiz(true) }, 'العودة إلى المزرعة')));
-      openModal(box);
-      let done = false;
+      openModal(box, true);
+      let done = false, closed = false;
       function next(ok, skipped) {
         if (done) return;
         done = true;
         dots.set(qi, ok === 'first' ? 'ok' : 'bad');
         if (ok === 'first') firsts++;
         qi++;
-        setTimeout(() => (qi < qs.length ? show() : endQuiz(false)), skipped ? 0 : 1300);
+        wait(skipped ? 0 : 1300).then(() => { if (!closed) { if (qi < qs.length) show(); else endQuiz(false); } });
       }
       // a right answer pays the prize; after a mistake it pays half
       function win(first) {
@@ -3789,14 +3082,14 @@
         Q[qs[qi]]();
       }
       function endQuiz(early) {
-        done = true;
+        if (closed) return;
+        done = closed = true;
         closeModal();
         const stars = qi ? (firsts / qs.length >= 0.9 ? 3 : firsts / qs.length >= 0.6 ? 2 : 1) : 0;
         if (!early && stars) recordStars(li, 'farm', stars);
         if (earned) {
           flyCoins(vpW() / 2, vpH() / 2, earned);
           if (!early && stars >= 2) { confetti(); }
-          cheer();
           toast(`كسبت ${fmNum(earned)} قطعة ذهب! اذهب إلى المتجر`);
           quizBtn.classList.remove('pulse');
           if (farm.coins >= 500) shopBtn.classList.add('pulse');
@@ -5199,10 +4492,17 @@
   async function openMic() {
     if (!navigator.mediaDevices) throw new Error('no microphone');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
-    const ac = new AudioContext({ sampleRate: 16000 });
-    await ac.resume();
-    const src = ac.createMediaStreamSource(stream), tap = ac.createScriptProcessor(1024, 1, 1);
-    src.connect(tap); tap.connect(ac.destination);
+    let ac = null, tap;
+    try {
+      ac = new AudioContext({ sampleRate: 16000 });
+      await ac.resume();
+      tap = ac.createScriptProcessor(1024, 1, 1);
+      ac.createMediaStreamSource(stream).connect(tap); tap.connect(ac.destination);
+    } catch (e) {   // never leave the microphone open
+      stream.getTracks().forEach((t) => t.stop());
+      if (ac) ac.close();
+      throw e;
+    }
     let on = null;
     tap.onaudioprocess = (e) => { if (on) on(new Float32Array(e.inputBuffer.getChannelData(0))); };
     return {
@@ -5240,15 +4540,15 @@
   const COLOR_PICS = { 'أ': ['cp00', 'أرنب'], 'ب': ['cp01', 'بطة'], 'ت': ['cp02', 'تفاحة'], 'ث': ['cp03', 'ثعلب'], 'ج': ['cp04', 'جمل'], 'ح': ['cp05', 'حوت'], 'خ': ['cp06', 'خروف'], 'ز': ['cp07', 'زرافة'], 'ر': ['cp08', 'رمان'], 'ذ': ['cp09', 'ذرة'], 'د': ['cp10', 'دب'], 'ض': ['cp11', 'ضفدع'], 'ص': ['cp12', 'صقر'], 'ش': ['cp13', 'شمس'], 'ط': ['cp14', 'طائر'], 'ظ': ['cp15', 'ظرف'], 'ع': ['cp16', 'عنب'], 'س': ['cp17', 'سمكة'], 'غ': ['cp18', 'غزال'], 'ف': ['cp19', 'فراشة'], 'ق': ['cp20', 'قلعة'], 'ك': ['cp21', 'كلب'], 'ل': ['cp22', 'ليمون'], 'م': ['cp23', 'قمر'], 'ن': ['cp24', 'نحلة'], 'و': ['cp25', 'وردة'], 'ه': ['cp26', 'هدية'], 'ي': ['cp27', 'يخت'] };
   const colorPicsOf = (L) => { const c = COLOR_PICS[L.letter]; return c ? [{ word: c[1], image: 'cp/' + c[0] + '.png', ref: 'cp/' + c[0] + '.webp' }] : []; };
   const colorPages = {}, colorWait = {};
-  window.__colorPage = (src, d) => { colorPages[src] = d; (colorWait[src] || []).forEach((f) => f(d)); delete colorWait[src]; };
+  window.__colorPage = (src, d) => { colorPages[src] = d; (colorWait[src] || []).forEach((f) => f.res(d)); delete colorWait[src]; };
   // the pages load as scripts, which also works when the app runs from file://
   const colorPage = (src) => new Promise((res, rej) => {
     if (colorPages[src]) return res(colorPages[src]);
-    (colorWait[src] = colorWait[src] || []).push(res);
+    (colorWait[src] = colorWait[src] || []).push({ res, rej });
     if (colorWait[src].length > 1) return;
     const s = document.createElement('script');
     s.src = 'color/' + src.replace(/\//g, '_').replace(/\.\w+$/, '') + '.js';
-    s.onerror = () => { delete colorWait[src]; rej(new Error('no page')); };
+    s.onerror = () => { const all = colorWait[src] || []; delete colorWait[src]; s.remove(); all.forEach((f) => f.rej(new Error('no page'))); };
     document.head.append(s);
   });
   const hexRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
@@ -5285,17 +4585,24 @@
     }
 
     async function open(k) {
-      const w = pics[k];
-      let d;
-      try { d = await colorPage(w.image); } catch { return picker(); }
+      const w = pics[k], nav = navId;
+      const loadImg = (src) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('no picture')); im.src = src; });
+      let d, map, ink;
+      try {
+        d = await colorPage(w.image);
+        map = await loadImg(d.m);
+        ink = d.ink ? await loadImg(d.ink) : null;
+      } catch {
+        if (nav !== navId) return;
+        if (pics.length > 1) return picker();
+        return view.replaceChildren(el('p', { class: 'prompt' }, 'تعذّر فتح الصورة.'));
+      }
+      if (nav !== navId) return;   // the child has left the page meanwhile
       view.innerHTML = '';
       const { w: W, h: H, r: R } = d, N = W * H;
       const S = 2; // drawn at twice the map size, so the outlines are crisp
       const cv = el('canvas', { class: 'co-canvas', width: W * S, height: H * S });
       const cx = cv.getContext('2d');
-      const loadImg = (src) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.src = src; });
-      const map = await loadImg(d.m);
-      const ink = d.ink ? await loadImg(d.ink) : null;
       const mc = document.createElement('canvas'); mc.width = W; mc.height = H;
       const mx = mc.getContext('2d'); mx.drawImage(map, 0, 0);
       const md = mx.getImageData(0, 0, W, H).data;
@@ -5432,7 +4739,10 @@
       const palBox = el('div', { class: 'co-pal' }, sw);
 
       const fb = el('p', { class: 'feedback' });
+      let finished = false;
       async function finishPic() {
+        if (finished) return;
+        finished = true;
         const n = meter();
         if (best[w.image] == null || n > best[w.image]) best[w.image] = n;
         save(); recordStars(li, 'color', 3);
@@ -5467,7 +4777,7 @@
   const GAME_FN = { where: gameWhere, shape: gameShape, color: gameColor, sort: gameSort, build: gameBuild, trace: gameTrace, maze: gameMaze, room: gameRoom, farm: gameFarm, space: gameSpace, race: gameRace, puzzle: gameJigsaw, memory: gameMemory, recall: gameRecall, read: gameRead };
   const sceneApi = {
     el, play, say, pop, shuffle, pick, wait, forms, connects, letterGlyphs, otherGlyphs, extraSimilar, similarFor, track,
-    speed: () => level().speed, lvl: () => lvlId(), nOpts, inGroup: () => !!(GP && GP.playing),
+    speed: () => level().speed, lvl: () => lvlId(), nOpts,
     finish, setTop, dotsBar, starsFor, ambient, sound, tone, view, letters: LETTERS,
     setCleanup: (fn) => { cleanup = fn; },
   };
@@ -5478,6 +4788,37 @@
   const BASE = { letters: LETTERS.map((L) => L.words.map((w) => Object.assign({}, w))), words: WORDS.map((w) => Object.assign({}, w)) };
   const emptyContent = () => ({ v: 1, edits: {}, deleted: [], added: [] });
   let CONTENT = emptyContent();
+  // the changes as they are read from the database or from a file: only what is well formed is kept
+  function cleanedContent(c) {
+    if (!isObj(c) || c.v !== 1 || !isObj(c.edits) || !Array.isArray(c.deleted) || !Array.isArray(c.added)) return null;
+    const OLD_KEY = /^(L\d+_\d+|W\d+)$/;
+    const entry = (e) => {
+      if (!isObj(e)) return null;
+      const word = normWord(textOf(e.word, 60)), image = safePic(e.image);
+      if (!baseLetters(word).length || !image) return null;
+      const out = { word, image };
+      if (Number.isInteger(e.index) && e.index >= 0 && e.index < 60) out.index = e.index;
+      if (e.clean === true) out.clean = true;
+      return out;
+    };
+    const out = emptyContent(), keys = new Set();
+    for (const [k, e] of Object.entries(c.edits)) { const x = OLD_KEY.test(k) && entry(e); if (x) out.edits[k] = x; }
+    out.deleted = [...new Set(c.deleted.filter((k) => typeof k === 'string' && OLD_KEY.test(k)))];
+    for (const a of c.added.slice(0, 3000)) {
+      const x = entry(a);
+      if (!x || !/^N[a-z0-9]{1,30}$/.test(a.key) || keys.has(a.key) || !Number.isInteger(a.li) || !LETTERS[a.li]) continue;
+      keys.add(a.key);
+      out.added.push(Object.assign(x, { key: a.key, li: a.li }));
+    }
+    return out;
+  }
+  // one change of the words: when it cannot be saved nothing changes
+  async function changeContent(change) {
+    const before = CONTENT;
+    CONTENT = { v: 1, edits: Object.assign({}, before.edits), deleted: before.deleted.slice(), added: before.added.slice() };
+    try { change(CONTENT); await saveContent(); } catch (e) { CONTENT = before; throw e; }
+    applyContent();
+  }
   const normWord = (w) => (w || '').replace(/\s+/g, ' ').trim();
   const HARAKA = /[ًٌٍَُِّْ]/;
   // the letters that count as "this letter" when looking for it in a word
@@ -5491,10 +4832,13 @@
       rq.onupgradeneeded = () => rq.result.createObjectStore('kv');
       rq.onerror = () => rej(rq.error);
       rq.onsuccess = () => {
-        const tx = rq.result.transaction('kv', mode);
-        const r = fn(tx.objectStore('kv'));
-        tx.oncomplete = () => res(r && r.result);
-        tx.onerror = () => rej(tx.error);
+        const db = rq.result;
+        const fail = (e) => { db.close(); rej(e || new Error('database')); };
+        try {
+          const tx = db.transaction('kv', mode), r = fn(tx.objectStore('kv'));
+          tx.oncomplete = () => { db.close(); res(r && r.result); };
+          tx.onerror = tx.onabort = () => fail(tx.error);
+        } catch (e) { fail(e); }
       };
     });
   }
@@ -5503,7 +4847,7 @@
   const timeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
   const loadContent = () => timeout(idb('readonly', (st) => st.get('content')), 2500)
     .catch(() => null)
-    .then((c) => { if (!c) { try { c = JSON.parse(localStorage.getItem(LS_CONTENT)); } catch { c = null; } } if (c && c.v === 1) CONTENT = c; });
+    .then((c) => { if (!c) { try { c = JSON.parse(localStorage.getItem(LS_CONTENT)); } catch { c = null; } } CONTENT = cleanedContent(c) || emptyContent(); });
   const saveContent = () => timeout(idb('readwrite', (st) => st.put(CONTENT, 'content')), 4000)
     .then(() => { try { localStorage.removeItem(LS_CONTENT); } catch { /* ignore */ } })
     .catch(() => { localStorage.setItem(LS_CONTENT, JSON.stringify(CONTENT)); });
@@ -5521,28 +4865,27 @@
   function applyBg(key) {
     if (!bgSrc(key)) key = DEFAULT_BG;
     bgNow = key;
-    document.body.style.setProperty('--app-bg', `url("${bgSrc(key)}")`);
+    document.body.style.setProperty('--app-bg', `url("${new URL(bgSrc(key), document.baseURI).href}")`);
   }
   const loadBgs = () => timeout(idb('readonly', (st) => st.get('backgrounds')), 2500).catch(() => null)
-    .then((l) => { USER_BG = Array.isArray(l) ? l : []; applyBg(store.bgDefault || DEFAULT_BG); });
+    .then((l) => { USER_BG = (Array.isArray(l) ? l : []).filter((b) => isObj(b) && /^[a-z0-9]{1,30}$/.test(b.id) && safePic(b.data, 2e7)); applyBg(store.bgDefault || DEFAULT_BG); });
   const saveBgs = () => timeout(idb('readwrite', (st) => st.put(USER_BG, 'backgrounds')), 8000);
-  // a background is kept at screen size, small enough for the database
-  function readBackground(file) {
-    return new Promise((res, rej) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        const s = Math.min(1, 1920 / Math.max(img.naturalWidth, img.naturalHeight));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        res(c.toDataURL('image/jpeg', 0.86));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
+  // a picture file drawn at most `max` pixels wide or high
+  async function shrinkPicture(file, max) {
+    const url = URL.createObjectURL(file), img = new Image();
+    try {
       img.src = url;
-    });
+      await img.decode();
+      const s = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+      if (!c.width || !c.height) throw new Error('bad image');
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      return c;
+    } finally { URL.revokeObjectURL(url); }
   }
+  // a background is kept at screen size, small enough for the database
+  const readBackground = async (file) => (await shrinkPicture(file, 1920)).toDataURL('image/jpeg', 0.86);
   function bgSettings() {
     const grid = el('div', { class: 'bg-grid' });
     const fileIn = el('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
@@ -5678,44 +5021,31 @@
       if (e.image !== was) continue;   // changed by the user meanwhile
       if (c.cut) e.image = packPicture(c);
       e.clean = true;
-      await wait(0);
+      await sleep(0);
     }
     await saveContent(); applyContent();
   }
 
   // pictures are made small before they are kept, without their white background
-  function readPicture(file) {
-    return new Promise((res, rej) => {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        const s = Math.min(1, 420 / Math.max(img.naturalWidth, img.naturalHeight));
-        const c = document.createElement('canvas');
-        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        URL.revokeObjectURL(url);
-        res(packPicture(cutPicture(c)));
-      };
-      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('bad image')); };
-      img.src = url;
-    });
-  }
+  const readPicture = async (file) => packPicture(cutPicture(await shrinkPicture(file, 420)));
 
   function wordsPage(li) {
-    li = LETTERS[li] ? Number(li) : 0;
     const L = LETTERS[li];
     setTop('إدارة الكلمات والصور', '#/');
     const fileIn = el('input', { type: 'file', accept: '.json,application/json', hidden: true });
     fileIn.onchange = async () => {
       const f = fileIn.files[0]; fileIn.value = '';
       if (!f) return;
+      const before = CONTENT;
       try {
+        if (f.size > 1e8) throw new Error('too big');
         const j = JSON.parse(await f.text());
-        const c = j && j.content;
-        if (!c || c.v !== 1 || !Array.isArray(c.added) || !Array.isArray(c.deleted) || typeof c.edits !== 'object') throw new Error('bad file');
-        CONTENT = c; await cleanContent(); await saveContent(); applyContent(); route();
+        const c = cleanedContent(j && j.content);
+        if (!c) throw new Error('bad file');
+        CONTENT = c;
+        await cleanContent(); await saveContent(); applyContent(); route();
         toast('تم فتح ملف الكلمات');
-      } catch { toast('الملف ده مش ملف كلمات البرنامج', true); }
+      } catch { CONTENT = before; applyContent(); toast('الملف ده مش ملف كلمات البرنامج', true); }
     };
     const exportFile = () => {
       const blob = new Blob([JSON.stringify({ app: 'ashkal-alhuruf', content: CONTENT })], { type: 'application/json' });
@@ -5725,7 +5055,8 @@
     };
     const resetBtn = el('button', { class: 'btn ghost', onclick: async () => {
       if (!resetBtn.dataset.sure) { resetBtn.dataset.sure = '1'; resetBtn.textContent = 'متأكد؟ اضغط تاني'; return; }
-      CONTENT = emptyContent(); await saveContent(); applyContent(); route(); toast('رجعت الكلمات الأصلية');
+      try { await changeContent((c) => Object.assign(c, emptyContent())); } catch { return toast('مقدرتش أحفظ التغيير', true); }
+      route(); toast('رجعت الكلمات الأصلية');
     } }, 'رجّع الكلمات الأصلية');
     const list = entries(li);
     view.append(
@@ -5749,9 +5080,13 @@
   }
   async function removeWord(e, b) {
     if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = 'متأكد؟'; return; }
-    if (e.added) CONTENT.added = CONTENT.added.filter((a) => a.key !== e.key);
-    else { CONTENT.deleted.push(e.key); delete CONTENT.edits[e.key]; }
-    await saveContent(); applyContent(); route();
+    try {
+      await changeContent((c) => {
+        if (e.added) c.added = c.added.filter((a) => a.key !== e.key);
+        else { c.deleted.push(e.key); delete c.edits[e.key]; }
+      });
+    } catch { return toast('مقدرتش أحفظ التغيير', true); }
+    route();
   }
   function wordForm(li, e) {
     const L = LETTERS[li];
@@ -5790,11 +5125,15 @@
           if (!w || !letterSpot(w, L, index)) { input.classList.remove('shake-it'); void input.offsetWidth; input.classList.add('shake-it'); input.focus(); return; }
           if (!image) { pic.classList.remove('shake-it'); void pic.offsetWidth; pic.classList.add('shake-it'); return; }
           const spot = letterSpot(w, L, index);
-          if (!e) CONTENT.added.push({ key: 'N' + Date.now().toString(36), li, word: w, image, index: spot.index });
-          else if (e.added) Object.assign(CONTENT.added.find((a) => a.key === e.key), { word: w, image, index: spot.index });
-          else CONTENT.edits[e.key] = { word: w, image, index: spot.index };
-          try { await saveContent(); } catch { toast('مقدرتش أحفظ التغيير', true); return; }
-          applyContent(); closeModal(); route();
+          const next = { word: w, image, index: spot.index };
+          try {
+            await changeContent((c) => {
+              if (!e) c.added.push(Object.assign({ key: 'N' + Date.now().toString(36), li }, next));
+              else if (e.added) c.added = c.added.map((a) => (a.key === e.key ? Object.assign({ key: a.key, li: a.li }, next) : a));
+              else c.edits[e.key] = next;
+            });
+          } catch { toast('مقدرتش أحفظ التغيير', true); return; }
+          closeModal(); route();
         } }, 'حفظ'),
         el('button', { class: 'btn ghost', onclick: closeModal }, 'إلغاء'))));
     setTimeout(() => input.focus(), 50);
@@ -5807,9 +5146,32 @@
   }
 
   /* ---------------- modal, settings, confetti ---------------- */
-  function openModal(box) { const m = $('#modal'); m.replaceChildren(box); m.hidden = false; }
-  function closeModal() { const m = $('#modal'); m.hidden = true; m.replaceChildren(); }
-  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+  // a sticky one closes only with its own buttons: a tap beside it would leave the game with nothing to press
+  let modalSticky = false, modalFrom = null;
+  function openModal(box, sticky = false) {
+    const m = $('#modal'), h = box.querySelector('h2');
+    if (m.hidden) modalFrom = document.activeElement;
+    modalSticky = sticky;
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.tabIndex = -1;
+    if (h) { h.id = 'modalTitle'; box.setAttribute('aria-labelledby', h.id); }
+    m.replaceChildren(box); m.hidden = false;
+    view.inert = $('#topbar').inert = true;   // the keyboard stays inside the window
+    box.focus({ preventScroll: true });
+  }
+  const stickyModal = (box) => openModal(box, true);
+  function closeModal() {
+    const m = $('#modal');
+    if (m.hidden) return;
+    m.hidden = true; m.replaceChildren();
+    view.inert = $('#topbar').inert = false;
+    if (modalFrom && modalFrom.isConnected) modalFrom.focus({ preventScroll: true });
+    modalFrom = null;
+  }
+  $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' && !modalSticky) closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || modalSticky || $('#modal').hidden) return;
+    e.stopPropagation(); closeModal();
+  });
 
   function soundButton() {
     $('#btnSound').classList.toggle('muted', !store.sound);
@@ -5818,9 +5180,21 @@
   $('#btnSound').onclick = () => { store.sound = !store.sound; save(); soundButton(); if (store.sound) pop(); };
   $('#btnSettings').onclick = () => {
     const sw = (on, fn) => { const b = el('button', { class: 'switch' + (on ? ' on' : ''), onclick: () => { fn(); b.classList.toggle('on'); } }); return b; };
+    const onOff = sw(store.sound, () => { store.sound = !store.sound; save(); soundButton(); });
+    const percent = () => Math.round(store.volume * 100) + '%';
+    const shown = el('b', { class: 'vol-num' }, percent());
+    // moving it turns the sound on; letting go plays the sound of a right answer to hear the new volume
+    const slider = el('input', { type: 'range', class: 'vol-range', min: '0', max: '100', step: '5', value: String(Math.round(store.volume * 100)), 'aria-label': 'مستوى الصوت',
+      oninput: () => {
+        store.volume = slider.value / 100; shown.textContent = percent();
+        if (!store.sound) { store.sound = true; onOff.classList.add('on'); soundButton(); }
+        save();
+      },
+      onchange: () => play('correct') });
     openModal(el('div', { class: 'card modal-box' },
       el('h2', {}, 'الإعدادات'),
-      el('div', { class: 'settings-row' }, 'المؤثرات الصوتية', sw(store.sound, () => { store.sound = !store.sound; save(); soundButton(); })),
+      el('div', { class: 'settings-row' }, 'المؤثرات الصوتية', onOff),
+      el('div', { class: 'settings-row' }, 'مستوى الصوت', el('div', { class: 'vol' }, slider, shown)),
       el('div', { class: 'settings-row' }, 'مسح نجوم وتقدم ' + prof().name,
         el('button', { class: 'btn ghost', style: 'font-size:18px;padding:8px 16px', onclick: (e) => {
           const b = e.currentTarget;
@@ -5855,7 +5229,8 @@
 
   $('#btnChild').onclick = () => go('#/profiles');
   $('#btnFull').onclick = () => {
-    try { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); } catch { /* not allowed */ }
+    const p = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+    if (p) p.catch(() => { /* not allowed */ });
   };
   document.addEventListener('fullscreenchange', () => $('#btnFull').classList.toggle('on', !!document.fullscreenElement));
   // play time for the report: counted only while a game is open and the window is visible
@@ -5871,5 +5246,6 @@
   // the pinned background: a ready one is shown at once, a parent's picture once the database answers
   if (!store.bgDefault || store.bgDefault.startsWith('b:')) applyBg(store.bgDefault || DEFAULT_BG);
   loadBgs();
-  loadContent().then(() => { applyContent(); route(); return cleanContent(); }).catch(() => {});
+  loadContent().then(applyContent).catch(() => { CONTENT = emptyContent(); applyContent(); })
+    .then(() => { route(); return cleanContent(); }).catch((e) => console.error(e));
 })();
