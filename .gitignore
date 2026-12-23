@@ -2,7 +2,6 @@
 /*
 !/.gitignore
 !/.nojekyll
-!/index.html
 !/launch.js
 !/app.js
 !/data.js
