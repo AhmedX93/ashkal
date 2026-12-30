@@ -1,0 +1,32 @@
+// the words of the shadda game: the parts before and after the doubled letter, the letter and its haraka
+// the recordings are shadda/<id>_full.mp3 (بَطَّة) and shadda/<id>_split.mp3 (بَطْ .. طَة); set SHADDA_VOICE to true once all 54 are there
+window.SHADDA_VOICE = true;
+window.SHADDA_WORDS = [
+ {"id": "s01", "image": "img/w011.webp", "before": "بَ", "letter": "ط", "haraka": "َ", "after": "ة"},
+ {"id": "s02", "image": "img/w079.webp", "before": "دَ", "letter": "ر", "haraka": "َ", "after": "اجَة"},
+ {"id": "s03", "image": "img/w093.webp", "before": "سَ", "letter": "ي", "haraka": "َ", "after": "ارَة"},
+ {"id": "s04", "image": "img/w103.webp", "before": "إِوَ", "letter": "ز", "haraka": "َ", "after": "ة"},
+ {"id": "s05", "image": "img/w155.webp", "before": "نَ", "letter": "ظ", "haraka": "َ", "after": "ارَة"},
+ {"id": "s06", "image": "img/w171.webp", "before": "غَ", "letter": "س", "haraka": "َ", "after": "الَة"},
+ {"id": "s07", "image": "wimg/k058.webp", "before": "سُ", "letter": "ل", "haraka": "َ", "after": "م"},
+ {"id": "s08", "image": "wimg/k055.webp", "before": "سُ", "letter": "ك", "haraka": "َ", "after": "ر"},
+ {"id": "s09", "image": "wimg/k056.webp", "before": "سَ", "letter": "ل", "haraka": "َ", "after": "ة"},
+ {"id": "s10", "image": "wimg/k063.webp", "before": "شَ", "letter": "ل", "haraka": "َ", "after": "ال"},
+ {"id": "s11", "image": "wimg/k065.webp", "before": "صِ", "letter": "ن", "haraka": "َ", "after": "ارَة"},
+ {"id": "s12", "image": "wimg/k103.webp", "before": "قِ", "letter": "ط", "haraka": "َ", "after": "ة"},
+ {"id": "s13", "image": "wimg/k014.webp", "before": "تُ", "letter": "ف", "haraka": "َ", "after": "اح"},
+ {"id": "s14", "image": "img/w127.webp", "before": "صُ", "letter": "ف", "haraka": "َ", "after": "ارَة"},
+ {"id": "s15", "image": "img/w203.webp", "before": "شُ", "letter": "ب", "haraka": "َ", "after": "اك"},
+ {"id": "s16", "image": "img/w172.webp", "before": "بَ", "letter": "ب", "haraka": "َ", "after": "غَاء"},
+ {"id": "s17", "image": "img/w200.webp", "before": "مُكَ", "letter": "ع", "haraka": "َ", "after": "ب"},
+ {"id": "s18", "image": "wimg/k129.webp", "before": "هَدِ", "letter": "ي", "haraka": "َ", "after": "ة"},
+ {"id": "s19", "image": "img/w047.webp", "before": "مُثَ", "letter": "ل", "haraka": "َ", "after": "ث"},
+ {"id": "s20", "image": "img/w045.webp", "before": "مُثَ", "letter": "ل", "haraka": "َ", "after": "جَات"},
+ {"id": "s21", "image": "img/w046.webp", "before": "كُ", "letter": "م", "haraka": "َ", "after": "ثْرَى"},
+ {"id": "s22", "image": "img/w107.webp", "before": "سِ", "letter": "ك", "haraka": "ِ", "after": "ين"},
+ {"id": "s23", "image": "img/w074.webp", "before": "بِ", "letter": "ط", "haraka": "ِ", "after": "يخ"},
+ {"id": "s24", "image": "img/w214.webp", "before": "مُعَ", "letter": "ل", "haraka": "ِ", "after": "م"},
+ {"id": "s25", "image": "img/w138.webp", "before": "مُمَ", "letter": "ر", "haraka": "ِ", "after": "ض"},
+ {"id": "s26", "image": "img/w236.webp", "before": "مُهَ", "letter": "ر", "haraka": "ِ", "after": "ج"},
+ {"id": "s27", "image": "img/w237.webp", "before": "مُنَ", "letter": "ب", "haraka": "ِ", "after": "ه"},
+];

@@ -15,7 +15,7 @@
     { id: 'color', cls: 'm-color', ico: 'palette', title: 'لوّن الصورة', desc: 'لوّن رسمة الحرف بألوانها' },
     { id: 'sort', cls: 'm-sort', ico: 'basket', title: 'رتّب الكلمات', desc: 'اسحب كل صورة إلى السلة المناسبة' },
     { id: 'build', cls: 'm-build', ico: 'blocks', title: 'كوّن الكلمة', desc: 'اختر الحرف بحركته الصحيحة لتكوّن الكلمة' },
-    { id: 'trace', cls: 'm-trace', ico: 'pencil', title: 'اكتب الحرف', desc: 'مرّر إصبعك على الحرف بكل أشكاله' },
+    { id: 'trace', cls: 'm-trace', ico: 'pencil', title: 'اكتب الحرف', desc: 'لوّن الحرف داخل إطاره بكل أشكاله' },
     { id: 'maze', cls: 'm-maze', ico: 'maze', title: 'متاهة الكلمات', desc: 'امشِ في المتاهة إلى صورة الكلمة' },
     { id: 'room', cls: 'm-room', ico: 'room', title: 'رتّب غرفتك', desc: 'اكتب كلمات الحرف لترتّب الغرفة' },
     { id: 'farm', cls: 'm-farm', ico: 'farm', title: 'مزرعتي', desc: 'أجب عن أسئلة الحرف لتكسب الذهب وتبني مزرعتك' },
@@ -99,9 +99,40 @@
   // three small stars, filled up to n
   const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.9 6 6.5.8-4.8 4.5 1.3 6.5L12 17.2l-5.9 3.2 1.3-6.5-4.8-4.5 6.5-.8z"/></svg>';
   const starRow = (n, cls = '') => el('span', { class: 'star-row ' + cls, 'aria-label': n + ' من 3 نجوم', html: [0, 1, 2].map((k) => `<i class="${k < n ? 'on' : ''}">${STAR}</i>`).join('') });
+  // the tanween game is not about a letter: its stars and answers are kept apart from the letters
+  const TANWEEN = { fath: 'الفتح', damm: 'الضم', kasr: 'الكسر' };
+  // what can go wrong in the shadda game: what the child is told, and what the report says
+  const SHADDA_ERR = {
+    letter: { say: 'الشدة حرفان متشابهان', why: 'يختار حرفين مختلفين.' },
+    order: { say: 'الحرف الساكن يأتي أولًا', why: 'يضع الحرف المتحرك قبل الحرف الساكن.' },
+    sukun: { say: 'الحرف الأول عليه سكون', why: 'ينسى أن الحرف الأول ساكن.' },
+    haraka: { say: 'اسمع حركة الحرف مرة أخرى', why: 'يخلط بين حركات الحرف الثاني.' },
+  };
+  // the madd game: the kinds of words, what can go wrong, and what every haraka grows into
+  const MADD_KINDS = { aa: 'المد بالألف', uu: 'المد بالواو', ii: 'المد بالياء', short: 'الكلمات القصيرة' };
+  const MADD_GROWS = { 'ا': 'الفتحة تطول فتصير ألفًا', 'و': 'الضمة تطول فتصير واوًا', 'ي': 'الكسرة تطول فتصير ياءً' };
+  const MADD_ERR = {
+    madd: { why: 'يختار حرف مد لا يناسب الحركة.' },
+    place: { say: 'انتبه: أي حرف صوته طويل؟', why: 'يمطّ حرفًا غير الحرف الطويل.' },
+    long: { say: 'في الكلمة صوت طويل، انتبه إليه', why: 'لا ينتبه إلى الصوت الطويل في الكلمة.' },
+    short: { say: 'هذه الكلمة قصيرة، لا نمطّ فيها حرفًا', why: 'يمطّ حرفًا في كلمة قصيرة.' },
+  };
+  const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z M15.5 9a4 4 0 0 1 0 6 M18 6.500a8 8 0 0 1 0 11"/></svg>';
+  function cleanSkills(s) {
+    const t = isObj(s) && isObj(s.tanween) ? s.tanween : {}, old = isObj(t.kinds) ? t.kinds : {}, kinds = {}, conf = {};
+    for (const k of Object.keys(TANWEEN)) { const r = isObj(old[k]) ? old[k] : {}; kinds[k] = { ok: intIn(r.ok, 0, 1e9), bad: intIn(r.bad, 0, 1e9) }; }
+    for (const [k, n] of Object.entries(isObj(t.conf) ? t.conf : {})) { const [a, b, c] = k.split('|'); if (c == null && a !== b && own(TANWEEN, a) && own(TANWEEN, b)) conf[k] = intIn(n, 0, 1e9); }
+    const h = isObj(s) && isObj(s.shadda) ? s.shadda : {}, om = isObj(h.modes) ? h.modes : {}, oe = isObj(h.errs) ? h.errs : {}, modes = {}, errs = {};
+    for (const k of ['join', 'split']) { const r = isObj(om[k]) ? om[k] : {}; modes[k] = { ok: intIn(r.ok, 0, 1e9), bad: intIn(r.bad, 0, 1e9) }; }
+    for (const k of Object.keys(SHADDA_ERR)) errs[k] = intIn(oe[k], 0, 1e9);
+    const m = isObj(s) && isObj(s.madd) ? s.madd : {}, mk = isObj(m.kinds) ? m.kinds : {}, me = isObj(m.errs) ? m.errs : {}, mKinds = {}, mErrs = {};
+    for (const k of Object.keys(MADD_KINDS)) { const r = isObj(mk[k]) ? mk[k] : {}; mKinds[k] = { ok: intIn(r.ok, 0, 1e9), bad: intIn(r.bad, 0, 1e9) }; }
+    for (const k of Object.keys(MADD_ERR)) mErrs[k] = intIn(me[k], 0, 1e9);
+    return { tanween: { stars: intIn(t.stars, 0, 3), kinds, conf }, shadda: { stars: intIn(h.stars, 0, 3), modes, errs }, madd: { stars: intIn(m.stars, 0, 3), kinds: mKinds, errs: mErrs } };
+  }
   const newProfile = (name, avatar, progress) => ({
     id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), name, avatar, level: 'normal',
-    progress: progress || {}, stats: { letters: {}, conf: {}, time: 0 }, stickers: [], created: Date.now(),
+    progress: progress || {}, stats: { letters: {}, conf: {}, time: 0 }, skills: cleanSkills(), stickers: [], created: Date.now(),
   });
   // a saved child, with every damaged or missing part replaced, so that bad data can never stop the program
   function cleanProfile(p) {
@@ -125,6 +156,7 @@
       level: own(LEVELS, p.level) ? p.level : 'normal',
       progress, stickers: [...new Set(stickers)],
       stats: { letters, conf, time: numIn(st.time, 0, 1e10), last: numIn(st.last, 0, 1e14) },
+      skills: cleanSkills(p.skills),
       colorBest: isObj(p.colorBest) ? p.colorBest : {},
       farm: isObj(p.farm) ? p.farm : undefined,
     });
@@ -146,7 +178,7 @@
   const letterStars = (li, p = prof()) => Math.floor(GAMES.reduce((s, g) => s + gameStars(li, g.id, p), 0) / GAMES.length);
   // a letter is finished when the child has 2+ stars in at least 8 of its games
   const letterDone = (li, p = prof()) => GAMES.filter((g) => gameStars(li, g.id, p) >= 2).length >= 8;
-  const totalStars = (p = prof()) => LETTERS.reduce((s, _, i) => s + GAMES.reduce((t, g) => t + gameStars(i, g.id, p), 0), 0);
+  const totalStars = (p = prof()) => LETTERS.reduce((s, _, i) => s + GAMES.reduce((t, g) => t + gameStars(i, g.id, p), 0), 0) + p.skills.tanween.stars + p.skills.shadda.stars + p.skills.madd.stars;
   // letters finished before the stickers existed still earn their sticker
   store.profiles.forEach((p) => LETTERS.forEach((_, i) => { if (letterDone(i, p) && !p.stickers.includes(i)) p.stickers.push(i); }));
   function recordStars(li, gid, stars) {
@@ -324,7 +356,7 @@
     closeModal();
     const parts = location.hash.replace(/^#\/?/, '').split('/').filter(Boolean);
     // a game gets the whole width of the screen
-    document.body.classList.toggle('game-mode', parts[0] === 'game' || parts[0] === 'review');
+    document.body.classList.toggle('game-mode', parts[0] === 'game' || parts[0] === 'review' || parts[0] === 'skill');
     view.innerHTML = '';
     window.scrollTo(0, 0);
     const li = parts[1] != null ? letterAt(parts[1]) : -1;
@@ -332,13 +364,16 @@
     if (!SAMPLE && WEB_COPY) return lockedPage(true);
     if (!SAMPLE && !LAUNCHED) return lockedPage(false);
     if (SAMPLE && ((['letter', 'learn', 'game', 'cert'].includes(parts[0]) && li >= FREE)
-      || (parts[0] === 'game' && parts[2] === 'read'))) return fullPage();
+      || (parts[0] === 'game' && parts[2] === 'read') || parts[0] === 'skill')) return fullPage();
     if (parts[0] === 'letter' && LETTERS[li]) return letterPage(li);
     if (parts[0] === 'learn' && LETTERS[li]) return learnPage(li);
     if (parts[0] === 'game' && LETTERS[li] && own(GAME_FN, parts[2])) return GAME_FN[parts[2]](li);
     if (parts[0] === 'game' && LETTERS[li] && SCENE_GAMES.some((g) => g.id === parts[2])) return SCENES.run(sceneApi, li, parts[2]);
     if (parts[0] === 'profiles') return profilesPage();
     if (parts[0] === 'review') return gameReview();
+    if (parts[0] === 'skill' && parts[1] === 'tanween') return gameTanween();
+    if (parts[0] === 'skill' && parts[1] === 'shadda') return gameShadda();
+    if (parts[0] === 'skill' && parts[1] === 'madd') return gameMadd();
     if (parts[0] === 'stickers') return stickersPage(parts[1]);
     if (parts[0] === 'cert') return certPage(parts[1]);
     if (parts[0] === 'report') return reportPage();
@@ -357,7 +392,7 @@
     view.append(el('div', { class: 'msg-page fade-in' }, el('section', { class: 'panel msg-panel' },
       iconEl('lock', 'sample-lock'),
       el('h2', {}, 'في النسخة الكاملة'),
-      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها. باقي الحروف وقراءة الكلمات في النسخة الكاملة.`),
+      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها. باقي الحروف وقراءة الكلمات وألعاب التنوين والشدة والمد في النسخة الكاملة.`),
       el('button', { class: 'btn green', onclick: () => go('#/') }, 'العب بحروف العينة'))));
   }
   function lockedPage(site) {
@@ -390,6 +425,9 @@
           done < ALL ? el('button', { class: 'btn orange hero-cta', onclick: () => go('#/letter/' + cur) }, `تابع الرحلة: حرف ${LETTERS[cur].letter}`) : null)),
       el('div', { class: 'quick-row fade-in' },
         quickTile('bulb', 'مراجعة ذكية', 'أسئلة على الحروف الصعبة', 'q-review', () => go('#/review')),
+        quickTile(SAMPLE ? 'lock' : 'tanween', 'اسمع التنوين', SAMPLE ? 'في النسخة الكاملة' : 'اسمع الكلمة واختر تنوينها', 'q-tanween', () => go('#/skill/tanween')),
+        quickTile(SAMPLE ? 'lock' : 'shadda', 'فُكّ وركّب الشدة', SAMPLE ? 'في النسخة الكاملة' : 'اجمع حرفين في حرف مشدد', 'q-shadda', () => go('#/skill/shadda')),
+        quickTile(SAMPLE ? 'lock' : 'madd', 'مُطّ الحرف', SAMPLE ? 'في النسخة الكاملة' : 'مُدّ الحركة لتصير حرف مد', 'q-madd', () => go('#/skill/madd')),
         quickTile('gift', 'ألبوم الملصقات', `${p.stickers.length} من ${ALL} ${ALL > 2 && ALL < 11 ? 'ملصقات' : 'ملصقًا'}`, 'q-stickers', () => go('#/stickers')),
         quickTile('kids', 'الأطفال', `${store.profiles.length} ${store.profiles.length > 2 && store.profiles.length < 11 ? 'أطفال' : 'طفل'}`, 'q-kids', () => go('#/profiles')),
         quickTile('report', 'تقرير ولي الأمر', 'للكبار فقط', 'q-report', () => parentGate(() => go('#/report')))),
@@ -640,15 +678,15 @@
         el('button', { class: 'btn ghost', onclick: () => go('#/letter/' + li) }, 'حرف ' + L.name))));
     say(newSticker ? 'حصلت على ملصق جديد' : stars === 3 ? 'ممتاز' : 'أحسنت');
   }
-  function finishReview(stars, line) {
+  function finishReview(stars, line, best = 'مراجعة ممتازة!', again = 'راجع مرة أخرى') {
     if (stars >= 2) { win(); confetti(); }
     stickyModal(el('div', { class: 'card modal-box' },
       heroMascot(stars),
       starRow(stars, 'big-stars'),
-      el('h2', {}, stars === 3 ? 'مراجعة ممتازة!' : stars === 2 ? 'أحسنت!' : 'محاولة جيدة!'),
+      el('h2', {}, stars === 3 ? best : stars === 2 ? 'أحسنت!' : 'محاولة جيدة!'),
       el('p', {}, line),
       el('div', { class: 'modal-actions' },
-        el('button', { class: 'btn green', onclick: () => { closeModal(); route(); } }, 'راجع مرة أخرى'),
+        el('button', { class: 'btn green', onclick: () => { closeModal(); route(); } }, again),
         el('button', { class: 'btn ghost', onclick: () => go('#/') }, 'الرئيسية'))));
   }
   const stickerImg = (li) => (LETTERS[li].words[0] || {}).image || '';
@@ -930,85 +968,29 @@
     setTop('اكتب الحرف — ' + L.name, '#/letter/' + li);
     const glyphs = letterGlyphs(L);
     const dots = dotsBar(glyphs.length);
-    const W = 640, H = 400, FONT = `bold 250px ${getComputedStyle(document.body).fontFamily}`;
-    const cv = el('canvas', { class: 'trace-canvas', width: W, height: H });
-    const g2 = cv.getContext('2d');
     const label = el('p', { class: 'prompt' });
     const fb = el('div', { class: 'feedback' });
-    let i = 0, retries = 0, tries = 0, mask = null, zone = null, ink = null, drawing = false, lastPt = null, pending = false;
-    let busy = true;   // while the letter loads, and between the answer and the next letter
+    const board = el('div', { class: 'trace-board' });
     const pcts = [];
-    // the pen: its size and colour, kept for next time
-    const SIZES = [{ w: 16, t: 'رفيع' }];
-    const COLORS = ['#ff6f3c', '#e63946', '#8e44ad', '#2f80ed', '#27ae60', '#f2b705', '#ff5fa2', '#2b2350'];
-    const saved = (() => { try { return JSON.parse(localStorage.getItem('trace-pen')) || {}; } catch { return {}; } })();
-    let BRUSH = 16, COLOR = COLORS.includes(saved.c) ? saved.c : COLORS[0];
-    const keepPen = () => { try { localStorage.setItem('trace-pen', JSON.stringify({ w: BRUSH, c: COLOR })); } catch { /* storage off */ } };
-    const off = (draw) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); draw(x); return x.getImageData(0, 0, W, H).data; };
-    const text = (x, g) => { x.font = FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(g, W / 2, H / 2 + 10); };
-    const inkCv = document.createElement('canvas'); inkCv.width = W; inkCv.height = H;
-    const ix = inkCv.getContext('2d');
-    function paint() {
-      g2.clearRect(0, 0, W, H);
-      g2.fillStyle = '#fff'; g2.fillRect(0, 0, W, H);
-      g2.fillStyle = '#d9e4f2'; text(g2, glyphs[i]);
-      g2.drawImage(inkCv, 0, 0);
-    }
+    let i = 0, retries = 0, tries = 0, pad = null;
+    let busy = false;   // between the answer and the next letter
     function load() {
       const g = glyphs[i];
       dots.set(i, 'now'); tries = 0; busy = false;
-      label.textContent = `مرّر إصبعك على الحرف «${g}» حتى تلوّنه كله`;
+      label.textContent = `لوّن الحرف «${g}» داخل الإطار الأسود حتى يمتلئ`;
       fb.className = 'feedback'; fb.textContent = '';
-      mask = off((x) => { x.fillStyle = '#000'; text(x, g); });
-      makeZone();
-      ix.clearRect(0, 0, W, H);
-      paint(); meter();
+      pad = makeTracer(g, { W: 640, H: 400, max: 360, cls: 'trace-canvas', colorsCls: 'tr-colors', label: 'نسبة التلوين', good: 80, fair: 60 });
+      board.replaceChildren(pad.meter, el('div', { class: 'tr-main' }, pad.canvas,
+        el('div', { class: 'tr-panel' }, el('div', { class: 'tr-group' }, el('span', {}, 'لون القلم'), pad.colors))));
       say('اكتب حرف ' + L.name);
-    }
-    // how far outside the letter still counts as on it: wider for a thicker pen
-    function makeZone() {
-      const g = glyphs[i];
-      zone = off((x) => { x.fillStyle = '#000'; x.strokeStyle = '#000'; x.lineWidth = Math.max(30, BRUSH) * 2.2; x.lineJoin = 'round'; x.font = FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(g, W / 2, H / 2 + 10); x.strokeText(g, W / 2, H / 2 + 10); });
-    }
-    // the live percentage: how much of the letter is coloured
-    const pctNum = el('b', { class: 'tr-pct' }, '0%');
-    const pctBar = el('i');
-    const pctBox = el('div', { class: 'tr-meter' }, el('span', {}, 'نسبة التلوين'), el('div', { class: 'tr-bar' }, pctBar), pctNum);
-    function meter() {
-      pending = false;
-      const n = mask ? Math.round(score().cover * 100) : 0;
-      pctNum.textContent = n + '%';
-      pctBar.style.width = n + '%';
-      pctBox.dataset.lv = n >= 80 ? 'top' : n >= 60 ? 'ok' : 'low';
-    }
-    const meterSoon = () => { if (!pending) { pending = true; requestAnimationFrame(meter); } };
-    const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
-    function line(a, b) {
-      ix.strokeStyle = COLOR; ix.lineWidth = BRUSH; ix.lineCap = ix.lineJoin = 'round';
-      ix.beginPath(); ix.moveTo(a[0], a[1]); ix.lineTo(b[0], b[1]); ix.stroke();
-      paint(); meterSoon();
-    }
-    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); drawing = true; cv.setPointerCapture(e.pointerId); lastPt = pt(e); line(lastPt, [lastPt[0] + 0.1, lastPt[1]]); });
-    cv.addEventListener('pointermove', (e) => { if (!drawing) return; const p = pt(e); line(lastPt, p); lastPt = p; });
-    const stop = () => { drawing = false; };
-    cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
-    function score() {
-      const d = ix.getImageData(0, 0, W, H).data;
-      let m = 0, mc = 0, inkN = 0, out = 0;
-      for (let p = 3; p < d.length; p += 16) {
-        const on = d[p] > 60;
-        if (mask[p] > 100) { m++; if (on) mc++; }
-        if (on) { inkN++; if (zone[p] < 60) out++; }
-      }
-      return { cover: m ? mc / m : 0, outside: inkN ? out / inkN : 1, inkN };
     }
     async function check() {
       if (busy) return;
-      const { cover, outside, inkN } = score();
-      if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'مرّر إصبعك على الحرف أولًا'; return; }
+      const { cover, inkN } = pad.score();
+      if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'لوّن داخل إطار الحرف أولًا'; return; }
       const pc = Math.round(cover * 100);
       busy = true;
-      if (cover >= 0.6 && outside <= 0.3) {
+      if (cover >= 0.6) {
         play('correct'); track(li, true); pcts.push(pc);
         fb.className = 'feedback good'; fb.textContent = (cover > 0.8 ? 'رائع! كتابة ممتازة' : 'أحسنت!') + ` — نسبتك ${pc}%`;
         dots.set(i, tries ? 'bad' : 'ok');
@@ -1022,33 +1004,21 @@
       } else {
         play('wrong'); track(li, false); retries++; tries++;
         fb.className = 'feedback bad';
-        fb.textContent = outside > 0.3 ? 'حاول أن تبقى داخل الحرف' : `نسبتك ${pc}% — لوّن الحرف كله، ما زال هناك جزء فارغ`;
+        fb.textContent = `نسبتك ${pc}% — لوّن الحرف كله، ما زال هناك جزء فارغ`;
         if (tries >= 3) {   // do not block the child: show the letter filled and move on
-          ix.globalCompositeOperation = 'source-over'; ix.fillStyle = '#ffb38a'; text(ix, glyphs[i]); paint();
+          pad.fill('#ffb38a');
           dots.set(i, 'bad'); await wait(1400); i++;
           if (i < glyphs.length) load();
           else finish(li, 'trace', 1, 'أكملت التمرين، تدرّب أكثر لتحصل على نجوم أكثر.');
-        } else { await wait(900); ix.clearRect(0, 0, W, H); paint(); meter(); busy = false; }
+        } else { await wait(900); busy = false; }
       }
     }
-    // the pen panel: size and colour
-    const sizeBtns = SIZES.map((x) => el('button', { class: 'tr-size', title: x.t, 'aria-label': 'قلم ' + x.t, onclick: () => { BRUSH = x.w; keepPen(); mark(); makeZone(); pop(); } },
-      el('i', { style: `width:${x.w * 0.62}px;height:${x.w * 0.62}px` }), el('small', {}, x.t)));
-    const colorBtns = COLORS.map((c) => el('button', { class: 'tr-color', style: `background:${c}`, 'aria-label': 'لون القلم', onclick: () => { COLOR = c; keepPen(); mark(); pop(); } }));
-    function mark() {
-      sizeBtns.forEach((b, k) => { b.classList.toggle('on', SIZES[k].w === BRUSH); b.querySelector('i').style.background = COLOR; });
-      colorBtns.forEach((b, k) => b.classList.toggle('on', COLORS[k] === COLOR));
-    }
-    mark();
-    const panel = el('div', { class: 'tr-panel' },
-      el('div', { class: 'tr-group' }, el('span', {}, 'لون القلم'), el('div', { class: 'tr-row tr-colors' }, colorBtns)));
     view.append(el('div', { class: 'game-top' }, el('div', { class: 'q-progress' }, dots.node)), label,
-      el('section', { class: 'card stage trace-stage' }, pctBox, el('div', { class: 'tr-main' }, cv, panel),
+      el('section', { class: 'card stage trace-stage' }, board,
         el('div', { class: 'options' },
-          el('button', { class: 'btn ghost', onclick: () => { ix.clearRect(0, 0, W, H); paint(); meter(); } }, 'امسح'),
+          el('button', { class: 'btn ghost', onclick: () => { if (!busy) pad.clear(); } }, 'امسح'),
           el('button', { class: 'btn green', onclick: check }, 'انتهيت')), fb));
-    // the guide letter is drawn with the program font, so wait until it is ready
-    (document.fonts ? document.fonts.load(FONT).catch(() => {}) : Promise.resolve()).then(load);
+    load();
   }
 
   /* ---------------- smart review ---------------- */
@@ -1177,6 +1147,7 @@
   }
 
   /* ---------------- parent report ---------------- */
+  const accBar = (a) => el('div', { class: 'accbar' }, el('i', { style: `width:${a}%;background:${a >= 80 ? 'var(--green)' : a >= 60 ? 'var(--gold)' : 'var(--red)'}` }), el('span', {}, a + '%'));
   function reportPage() {
     setTop('تقرير ولي الأمر', '#/');
     const p = prof();
@@ -1201,9 +1172,12 @@
           el('div', {}, el('b', {}, mins + ' د'), el('small', {}, 'وقت اللعب'))),
         el('h3', {}, iconEl('bulb'), 'توصيات'),
         el('ul', {}, weak.length ? weak.slice(0, 5).map((x) => el('li', {}, `حرف ${x.L.name}: الدقة ${x.a}% — يُنصح بمراجعة صفحة «تعلّم الحرف» ثم لعبة «أكمل الكلمة».`))
-          : el('li', {}, sum.ok + sum.bad ? 'لا توجد حروف ضعيفة حتى الآن، أحسنت!' : 'لم يلعب الطفل بعد. ابدأ بالحرف الأول من رحلة الحروف.')),
+          : el('li', {}, sum.ok + sum.bad ? 'لا توجد حروف ضعيفة حتى الآن، أحسنت!' : (tanweenReport(p.skills.tanween) || shaddaReport(p.skills.shadda) || maddReport(p.skills.madd) ? '' : 'لم يلعب الطفل بعد. ') + 'ابدأ بالحرف الأول من رحلة الحروف.')),
         conf.length ? [el('h3', {}, iconEl('puzzle'), 'أكثر الحروف التي يخلط بينها'),
           el('ul', { class: 'conf' }, conf.map(([k, n]) => { const [r, c] = k.split('|'); return el('li', {}, el('b', { class: 'g' }, r), ' ← اختار ', el('b', { class: 'g bad' }, c), ` (${n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n < 11 ? n + ' مرات' : n + ' مرة'})`); }))] : null,
+        tanweenReport(p.skills.tanween),
+        shaddaReport(p.skills.shadda),
+        maddReport(p.skills.madd),
         el('h3', {}, iconEl('blocks'), 'الحروف'),
         el('table', { class: 'rep-table' },
           el('thead', {}, el('tr', {}, el('th', {}, 'الحرف'), el('th', {}, 'النجوم'), el('th', {}, 'ألعاب منتهية'), el('th', {}, 'صح / خطأ'), el('th', {}, 'الدقة'))),
@@ -1214,10 +1188,515 @@
               el('td', { class: 'st' }, starRow(letterStars(i))),
               el('td', {}, `${GAMES.filter((g) => gameStars(i, g.id) >= 2).length} / ${GAMES.length}`),
               el('td', {}, r ? `${r.ok} / ${r.bad}` : '—'),
-              el('td', {}, a == null ? '—' : el('div', { class: 'accbar' }, el('i', { style: `width:${a}%;background:${a >= 80 ? 'var(--green)' : a >= 60 ? 'var(--gold)' : 'var(--red)'}` }), el('span', {}, a + '%'))));
+              el('td', {}, a == null ? '—' : accBar(a)));
           })))),
       el('div', { class: 'no-print', style: 'text-align:center;margin-top:18px' },
         el('button', { class: 'btn orange', onclick: () => window.print() }, 'طباعة التقرير')));
+  }
+
+  /* ---------------- hear the tanween ---------------- */
+  // A picture, its word read aloud with one tanween, and the word written with every tanween: the child picks what was heard.
+  // The words are in tanween.js, the sounds in the tanween folder. It belongs to no letter, so its stars are kept in the child's skills.
+  let voiceNow = null;
+  function stopVoice() { if (voiceNow) { voiceNow.pause(); voiceNow = null; } }
+  // plays one recorded word; done when it ends, or at once when it cannot be heard
+  function voice(file) {
+    stopVoice();
+    if (silent()) return Promise.resolve();
+    const a = voiceNow = new Audio(file);
+    a.volume = loud(1);
+    return new Promise((done) => {
+      ['ended', 'error', 'pause'].forEach((n) => a.addEventListener(n, () => done()));
+      setTimeout(done, 5000);   // the words last a second: a sound that hangs must not hold the game
+      const p = a.play(); if (p) p.catch(() => done());
+    });
+  }
+  function soundOn() { store.sound = true; if (!store.volume) store.volume = 0.6; save(); soundButton(); }
+  // which tanween every question asks for: equal shares, and never the same one three times in a row
+  function tanweenOrder(n) {
+    const kinds = shuffle(Object.keys(TANWEEN));
+    let list;
+    do { list = shuffle(Array.from({ length: n }, (_, i) => kinds[i % 3])); } while (list.some((k, i) => i > 1 && k === list[i - 1] && k === list[i - 2]));
+    return list;
+  }
+  function gameTanween() {
+    setTop('اسمع التنوين', '#/');
+    const N = 10, lv = lvlId();
+    const words = shuffle((window.TANWEEN_WORDS || []).filter((w) => w.ta === (lv === 'hard'))).slice(0, N);
+    const order = tanweenOrder(N);
+    const dots = dotsBar(N);
+    const stage = el('section', { class: 'card stage tn-stage' });
+    view.append(el('div', { class: 'game-top' }, el('div', { class: 'q-progress' }, dots.node)),
+      el('p', { class: 'prompt' }, 'اسمع الكلمة، ثم اختر كتابتها الصحيحة'), stage);
+    if (words.length < N) return emptyGame(stage);
+    cleanup = stopVoice;
+    const at = navId;            // the sounds are waited for: nothing goes on after the child left
+    let q = 0, score = 0;
+    if (silent()) {
+      stage.append(iconEl('tanween', 'tn-mute'), el('h2', {}, 'هذه اللعبة تحتاج إلى الصوت'),
+        el('button', { class: 'btn green', onclick: () => { soundOn(); show(); } }, 'شغّل الصوت'));
+    } else show();
+    function show() {
+      const w = words[q], right = order[q], t = prof().skills.tanween;
+      const file = (k) => `tanween/${w.id}_${k}.mp3`;
+      let tried = false, locked = false;
+      dots.set(q, 'now');
+      const fb = el('div', { class: 'feedback', 'aria-live': 'polite' });
+      const spk = el('button', { class: 'tn-say', 'aria-label': 'اسمع الكلمة', html: SPEAKER, onclick: () => { if (locked) return; if (silent()) soundOn(); hear(right); } });
+      async function hear(k) {
+        spk.classList.add('on');
+        const mine = voice(file(k)), a = voiceNow;
+        await mine;
+        if (voiceNow === a) spk.classList.remove('on');   // not when a newer sound took its place
+      }
+      let kinds = Object.keys(TANWEEN);
+      if (lv === 'easy') kinds = [right, pick(kinds.filter((k) => k !== right))];
+      const btns = shuffle(kinds).map((k) => el('button', { class: 'opt glyph', onclick: async (e) => {
+        if (locked) return;
+        locked = true;
+        const b = e.currentTarget;
+        stopVoice();
+        if (!tried) {
+          t.kinds[right][k === right ? 'ok' : 'bad']++;
+          if (k !== right) t.conf[right + '|' + k] = (t.conf[right + '|' + k] || 0) + 1;
+          prof().stats.last = Date.now();
+          save();
+        }
+        if (k === right) {
+          if (!tried) score++;
+          b.classList.add('right'); play('correct');
+          btns.forEach((x) => (x.disabled = true));
+          dots.set(q, tried ? 'bad' : 'ok');
+          fb.className = 'feedback good'; fb.textContent = 'أحسنت! تنوين ' + TANWEEN[k];
+          await wait(1700);
+          q++;
+          if (q < N) show(); else end();
+          return;
+        }
+        tried = true;
+        b.classList.add('wrong'); b.disabled = true; play('wrong');
+        fb.className = 'feedback bad'; fb.textContent = `هذه «${w.forms[k]}» بتنوين ${TANWEEN[k]}`;
+        await wait(700);
+        await hear(k);
+        if (at !== navId) return;
+        await wait(500);
+        fb.textContent = 'اسمع الكلمة المطلوبة مرة أخرى';
+        await hear(right);
+        if (at !== navId) return;
+        locked = false;
+      } }, w.forms[k]));
+      stage.replaceChildren(el('img', { class: 'main-pic', src: w.image, alt: '' }), spk, el('div', { class: 'options' }, btns), fb);
+      hear(right);
+    }
+    function end() {
+      const t = prof().skills.tanween, stars = starsFor(score, N), improved = stars > t.stars;
+      t.stars = Math.max(t.stars, stars);
+      save(); updateTotal();
+      finishReview(stars, `أجبت ${score} من ${N} من أول محاولة.` + (improved ? ' — رقم قياسي جديد!' : ''), 'ممتاز!', 'العب مرة أخرى');
+    }
+  }
+  // the part of the report about it; nothing until the child has played it
+  function tanweenReport(t) {
+    const kinds = Object.keys(TANWEEN);
+    if (!kinds.some((k) => t.kinds[k].ok + t.kinds[k].bad)) return null;
+    const top = Object.entries(t.conf).sort((a, b) => b[1] - a[1])[0];
+    return [el('h3', {}, iconEl('tanween'), 'التنوين'),
+      el('table', { class: 'rep-table tn-table' },
+        el('thead', {}, el('tr', {}, ['التنوين', 'صح / خطأ', 'الدقة'].map((x) => el('th', {}, x)))),
+        el('tbody', {}, kinds.map((k) => {
+          const r = t.kinds[k], a = r.ok + r.bad ? Math.round(100 * r.ok / (r.ok + r.bad)) : null;
+          return el('tr', {}, el('td', {}, 'تنوين ' + TANWEEN[k]), el('td', {}, a == null ? '—' : `${r.ok} / ${r.bad}`), el('td', {}, a == null ? '—' : accBar(a)));
+        }))),
+      top ? el('p', { class: 'tn-conf' }, `أكثر خلط: يسمع تنوين ${TANWEEN[top[0].split('|')[0]]} فيختار تنوين ${TANWEEN[top[0].split('|')[1]]}.`) : null].filter(Boolean);
+  }
+
+  /* ---------------- join and split the shadda ---------------- */
+  // A doubled letter is two letters: the first with a sukun, the second with a haraka. The child puts the two into their places and
+  // they join (easy, normal), or opens a doubled letter and says which two are in it (hard). The words are in shadda.js.
+  // Like the tanween it belongs to no letter. Until its words are recorded (SHADDA_VOICE) it is played without the voice.
+  function shaddaWords(lv) {
+    const FATHA = '\u064e', all = window.SHADDA_WORDS || [], N = 10;
+    // لا is one shape: its lam cannot be coloured apart from the alef, so it is not for splitting
+    const fatha = shuffle(all.filter((w) => w.haraka === FATHA && !(lv === 'hard' && w.letter === 'ل' && w.after[0] === 'ا')));
+    if (lv === 'easy') return fatha.slice(0, N);
+    const kasra = shuffle(all.filter((w) => w.haraka !== FATHA)).slice(0, 4), out = fatha.slice(0, N - kasra.length);
+    // the kasra words go to four different gaps between the others, so they never come three times in a row
+    shuffle(out.map((_, i) => i)).slice(0, kasra.length).sort((a, b) => b - a).forEach((at, i) => out.splice(at, 0, kasra[i]));
+    return out;
+  }
+  function gameShadda() {
+    setTop('فُكّ وركّب الشدة', '#/');
+    const N = 10, lv = lvlId(), split = lv === 'hard', mode = split ? 'split' : 'join', spoken = !!window.SHADDA_VOICE;
+    const SUKUN = '\u0652', words = shaddaWords(lv), at = navId;
+    const dots = dotsBar(N), stage = el('section', { class: 'card stage sh-stage' });
+    view.append(el('div', { class: 'game-top' }, el('div', { class: 'q-progress' }, dots.node)),
+      el('p', { class: 'prompt' }, split ? 'اضغط الحرف المشدد لتفكّه، ثم اختر الحرفين اللذين بداخله'
+        : spoken ? 'اسمع الكلمة، ثم ركّب حرفين ليصيرا حرفًا مشددًا' : 'انطق اسم الصورة، ثم ركّب حرفين ليصيرا حرفًا مشددًا'), stage);
+    if (words.length < N) return emptyGame(stage);
+    let q = 0, score = 0, stopDrag = null;
+    cleanup = () => { stopVoice(); if (stopDrag) stopDrag(); };
+    if (spoken && silent()) {
+      stage.append(iconEl('shadda', 'tn-mute'), el('h2', {}, 'هذه اللعبة تحتاج إلى الصوت'),
+        el('button', { class: 'btn green', onclick: () => { soundOn(); show(); } }, 'شغّل الصوت'));
+    } else show();
+    function show() {
+      const w = words[q], c = w.letter, first = c + SUKUN, second = c + w.haraka, joined = c + '\u0651' + w.haraka;
+      const put = [null, null];
+      let wrong = 0, locked = false, sel = null, given = null;
+      const lock = (on) => { locked = on; if (on) stage.dataset.busy = '1'; else delete stage.dataset.busy; };
+      dots.set(q, 'now');
+      const spk = spoken ? el('button', { class: 'tn-say', 'aria-label': 'اسمع الكلمة', html: SPEAKER, onclick: () => { if (locked) return; if (silent()) soundOn(); hear('full'); } }) : null;
+      async function hear(part) {
+        if (!spoken) return;
+        spk.classList.add('on');
+        const mine = voice(`shadda/${w.id}_${part}.mp3`), a = voiceNow;
+        await mine;
+        if (voiceNow === a) spk.classList.remove('on');
+      }
+      const word = el('div', { class: 'sh-word' }), fb = el('div', { class: 'feedback', 'aria-live': 'polite' });
+      const whole = () => { const hot = el('span', { class: 'sh-hot' }, joined); word.replaceChildren(w.before, hot, w.after); return hot; };
+      const slots = ['الأول', 'الثاني'].map((name, i) => el('button', { 'aria-label': 'مكان الحرف ' + name, onclick: () => {
+        if (locked) return;
+        if (sel) place(sel, i); else if (put[i] && put[i] !== given) back(i);
+      } }));
+      const [s1, s2] = slots.map((b, i) => el('div', { class: 'sh-slot' }, b, el('small', {}, i ? 'الثاني' : 'الأول')));
+      const magnet = el('div', { class: 'sh-magnet' }, s1, el('div', { class: 'sh-plus' }, '+'), s2);
+      let choices = [SUKUN, '\u064e', '\u064f', '\u0650'].map((h) => c + h);
+      if (lv === 'easy') {
+        const inWord = w.before + c + w.after;
+        choices = [first, second, pick([...'بتجدرسفكلمن'].filter((x) => !inWord.includes(x))) + pick([SUKUN, w.haraka])];
+      }
+      const tiles = el('div', { class: 'sh-tiles' }, shuffle(choices).map((t) => {
+        const b = el('button', { class: 'sh-tile', onclick: () => {
+          if (b._dragged) { b._dragged = false; return; }
+          if (!locked) { pop(); select(sel === b ? null : b); }
+        } }, t);
+        b.addEventListener('pointerdown', (e) => drag(e, b));
+        return b;
+      }));
+      function select(b) { if (sel) sel.classList.remove('sel'); sel = b; if (b) b.classList.add('sel'); }
+      function back(i) { put[i].classList.remove('used'); put[i] = null; slots[i].textContent = ''; slots[i].className = ''; }
+      function place(b, i) {
+        select(null);
+        if (put.includes(b) || (put[i] && put[i] === given)) return;
+        if (put[i]) back(i);
+        put[i] = b; b.classList.add('used');
+        slots[i].textContent = b.textContent; slots[i].className = 'full';
+        if (put[0] && put[1]) check(); else fb.textContent = '';
+      }
+      function drag(e, b) {
+        if (locked || stopDrag || e.button) return;
+        const r = b.getBoundingClientRect(), id = e.pointerId;
+        let ghost = null, over = -1;
+        b._dragged = false;
+        const near = (s, ev) => { const k = s.getBoundingClientRect(); return ev.clientX > k.left - 24 && ev.clientX < k.right + 24 && ev.clientY > k.top - 24 && ev.clientY < k.bottom + 24; };
+        const move = (ev) => {
+          if (ev.pointerId !== id) return;
+          const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
+          if (!ghost) {
+            if (Math.hypot(dx, dy) < 8) return;
+            ghost = b.cloneNode(true); ghost.classList.add('sh-ghost'); ghost.style.width = r.width + 'px'; ghost.style.height = r.height + 'px';
+            document.body.append(ghost); b.style.opacity = .25; b._dragged = true; select(null);
+          }
+          ghost.style.left = r.left + dx + 'px'; ghost.style.top = r.top + dy + 'px';
+          over = slots.findIndex((s) => near(s, ev));
+          slots.forEach((s, i) => s.classList.toggle('over', i === over));
+        };
+        const stop = () => {
+          stopDrag = null;
+          window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+          if (ghost) ghost.remove();
+          b.style.opacity = ''; slots.forEach((s) => s.classList.remove('over'));
+        };
+        const up = (ev) => {
+          if (ev.pointerId !== id) return;
+          stop();
+          setTimeout(() => { b._dragged = false; }, 0);   // the click that follows a drag is not a tap
+          if (ghost && ev.type === 'pointerup' && over >= 0 && !locked) place(b, over);
+        };
+        stopDrag = stop;
+        window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      }
+      async function check() {
+        lock(true);
+        stopVoice();
+        const [a, z] = put.map((b) => b.textContent), t = prof().skills.shadda;
+        const bad = a[0] !== c || z[0] !== c ? 'letter' : z === first ? 'order' : a !== first ? 'sukun' : z !== second ? 'haraka' : null;
+        if (!wrong) {
+          t.modes[mode][bad ? 'bad' : 'ok']++;
+          if (bad) t.errs[bad]++;
+          prof().stats.last = Date.now();
+          save();
+        }
+        await wait(250);
+        if (bad) {
+          wrong++; play('wrong');
+          fb.className = 'feedback bad'; fb.textContent = bad === 'haraka' && !spoken ? 'انطق الكلمة وانتبه إلى حركة الحرف' : SHADDA_ERR[bad].say;
+          magnet.classList.add('push');
+          await wait(spoken ? 600 : 1300);
+          magnet.classList.remove('push');
+          [0, 1].forEach((i) => { if (put[i] !== given) back(i); });
+          await hear('full');
+          if (at !== navId) return;
+          if (wrong === 3) {
+            given = [...tiles.children].find((b) => b.textContent === first);
+            place(given, 0);
+            fb.className = 'feedback'; fb.textContent = 'وضعنا لك الحرف الساكن، اختر الحرف الثاني';
+          }
+          return lock(false);
+        }
+        if (!wrong) score++;
+        const d = (s1.getBoundingClientRect().left - s2.getBoundingClientRect().left) / 2;
+        s1.style.setProperty('--dx', -d + 'px'); s2.style.setProperty('--dx', d + 'px');
+        magnet.classList.add('merge');
+        await wait(470);
+        play('correct');
+        magnet.replaceChildren(el('div', { class: 'sh-fused' }, joined));
+        whole(); word.classList.add('done');
+        dots.set(q, wrong ? 'bad' : 'ok');
+        fb.className = 'feedback good'; fb.textContent = `أحسنت! ${first} + ${second} = ${joined}`;
+        if (spoken) {
+          await wait(500);
+          await hear('split'); if (at !== navId) return;
+          await wait(250);
+          await hear('full'); if (at !== navId) return;
+          await wait(500);
+        } else await wait(2300);
+        q++;
+        if (q < N) show(); else end();
+      }
+      if (split) {
+        magnet.style.visibility = tiles.style.visibility = 'hidden';
+        const hot = whole();
+        const open = () => {
+          hot.classList.remove('tap'); hot.onclick = hot.onkeydown = null;
+          ['role', 'tabindex', 'aria-label'].forEach((n) => hot.removeAttribute(n));
+          magnet.style.visibility = tiles.style.visibility = ''; pop();
+        };
+        hot.classList.add('tap'); hot.tabIndex = 0; hot.setAttribute('role', 'button'); hot.setAttribute('aria-label', 'فُكّ الحرف المشدد');
+        hot.onclick = open; hot.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+      } else word.replaceChildren(w.before + (joins(w.before) ? ZWJ : ''), el('span', { class: 'sh-hole' }, '؟'), (joins(c) ? ZWJ : '') + w.after);
+      stage.replaceChildren(el('div', { class: 'sh-pic' }, spk, el('img', { class: 'main-pic', src: w.image, alt: '' })), word, magnet, tiles, fb);
+      lock(false);
+      hear('full');
+    }
+    function end() {
+      const t = prof().skills.shadda, stars = starsFor(score, N), improved = stars > t.stars;
+      t.stars = Math.max(t.stars, stars);
+      save(); updateTotal();
+      finishReview(stars, `أجبت ${score} من ${N} من أول محاولة.` + (improved ? ' — رقم قياسي جديد!' : ''), 'ممتاز!', 'العب مرة أخرى');
+    }
+  }
+  function shaddaReport(t) {
+    const rows = Object.entries({ join: 'تركيب الشدة', split: 'فك الشدة' }).filter(([k]) => t.modes[k].ok + t.modes[k].bad);
+    if (!rows.length) return null;
+    const top = Object.entries(t.errs).sort((a, b) => b[1] - a[1])[0];
+    return [el('h3', {}, iconEl('shadda'), 'الشدة'),
+      el('table', { class: 'rep-table sh-table' },
+        el('thead', {}, el('tr', {}, ['المهارة', 'صح / خطأ', 'الدقة'].map((x) => el('th', {}, x)))),
+        el('tbody', {}, rows.map(([k, name]) => { const r = t.modes[k]; return el('tr', {}, el('td', {}, name), el('td', {}, `${r.ok} / ${r.bad}`), el('td', {}, accBar(Math.round(100 * r.ok / (r.ok + r.bad))))); }))),
+      top[1] ? el('p', { class: 'sh-conf' }, 'أكثر خطأ: ' + SHADDA_ERR[top[0]].why) : null].filter(Boolean);
+  }
+
+  /* ---------------- pull a letter until its haraka becomes a madd ---------------- */
+  // A madd is the same haraka, only longer: fatha grows into ا, damma into و, kasra into ي. The child pulls the letter like a rubber
+  // band to the right madd letter. Hard: the word is written without its madd, and the child also finds which letter is long, or says
+  // that the word is short. The words are in madd.js. Until they are recorded (MADD_VOICE) it is played without the voice.
+  const MADD_OF = { '\u064e': 'ا', '\u064f': 'و', '\u0650': 'ي' };
+  const maddKind = (w) => ({ 'ا': 'aa', 'و': 'uu', 'ي': 'ii' })[MADD_OF[w.haraka]] || 'short';
+  function maddWords(lv) {
+    const all = (window.MADD_WORDS || []).filter((w) => lv === 'easy' ? w.haraka && !w.before : lv === 'hard' ? !w.haraka || w.before : w.haraka);
+    const take = (k, n) => shuffle(all.filter((w) => maddKind(w) === k)).slice(0, n);
+    const out = lv === 'hard' ? [...take('aa', 3), ...take('uu', 2), ...take('ii', 2), ...take('short', 3)] : [...take('aa', 4), ...take('uu', 3), ...take('ii', 3)];
+    // never the same kind three times in a row
+    let s = shuffle(out);
+    for (let i = 0; i < 500 && s.some((w, j) => j > 1 && maddKind(w) === maddKind(s[j - 1]) && maddKind(w) === maddKind(s[j - 2])); i++) s = shuffle(out);
+    return s;
+  }
+  function gameMadd() {
+    setTop('مُطّ الحرف', '#/');
+    const N = 10, lv = lvlId(), hard = lv === 'hard', spoken = !!window.MADD_VOICE, words = maddWords(lv), at = navId;
+    const dots = dotsBar(N), stage = el('section', { class: 'card stage md-stage' + (hard ? ' md-hard' : '') });
+    const hearIt = spoken ? 'اسمع الكلمة' : 'انطق اسم الصورة';
+    view.append(el('div', { class: 'game-top' }, el('div', { class: 'q-progress' }, dots.node)),
+      el('p', { class: 'prompt' }, hearIt + (hard ? ': أي حرف صوته طويل؟ مُطّه إلى حرف المد' : '، ثم مُطّ الحرف إلى حرف المد المناسب')), stage);
+    if (words.length < N) return emptyGame(stage);
+    let q = 0, score = 0, stopPull = null;
+    cleanup = () => { stopVoice(); if (stopPull) stopPull(); };
+    if (spoken && silent()) {
+      stage.append(iconEl('madd', 'tn-mute'), el('h2', {}, 'هذه اللعبة تحتاج إلى الصوت'),
+        el('button', { class: 'btn green', onclick: () => { soundOn(); show(); } }, 'شغّل الصوت'));
+    } else show();
+    function show() {
+      const w = words[q], c = w.letter + w.haraka, madd = MADD_OF[w.haraka], isShort = !madd;
+      const units = (isShort ? w.word : w.before + c + w.after).match(/[^\u064b-\u0652][\u064b-\u0652]*/g);   // the letters, each with its marks
+      const long = isShort ? -1 : baseLetters(w.before).length;   // the place of the long letter
+      const maddOf = (u) => MADD_OF[u[u.length - 1]];
+      let wrong = 0, locked = false, sel = null;
+      const lock = (on) => { locked = on; if (on) stage.dataset.busy = '1'; else delete stage.dataset.busy; };
+      dots.set(q, 'now');
+      const spk = spoken ? el('button', { class: 'tn-say', 'aria-label': 'اسمع الكلمة', html: SPEAKER, onclick: () => { if (locked) return; if (silent()) soundOn(); hear('full'); } }) : null;
+      async function hear(part) {
+        if (!spoken) return;
+        spk.classList.add('on');
+        const mine = voice(`madd/${w.id}_${part}.mp3`), a = voiceNow;
+        await mine;
+        if (voiceNow === a) spk.classList.remove('on');
+      }
+      const word = el('div', { class: 'md-word' }), fb = el('div', { class: 'feedback', 'aria-live': 'polite' });
+      const band = el('div', { class: 'md-band', 'aria-hidden': 'true' });
+      // the word while letter i is pulled, k from 0 (short) to 1: the letter grows along the line
+      function draw(i = -1, k = 0) {
+        if (i < 0 && hard) return word.replaceChildren(units.join(''));
+        if (i < 0) i = long;
+        const u = units[i], j = joins(u), hot = el('span', { class: 'md-hot' }, u + (k && j ? T.repeat(1 + Math.round(k * 6)) : ''));
+        const line = k && !j ? el('span', { class: 'md-line' }) : null;   // letters such as ر do not join what follows
+        if (line) line.style.width = .2 + k * 1.1 + 'em';
+        const gap = hard ? [] : [j ? ZWJ : '', el('span', { class: 'sh-hole' }, '؟'), madd === 'ي' ? ZWJ : ''];
+        word.replaceChildren(...[units.slice(0, i).join(''), hot, line, ...gap, units.slice(i + 1).join('')].filter(Boolean));
+      }
+      const pulls = [];
+      const letters = el('div', { class: 'md-letters' }, units.map((u, i) => {
+        if (!hard && i !== long) return null;
+        if (!maddOf(u)) return el('div', { class: 'sh-tile md-still' }, u);
+        const b = el('button', { class: 'sh-tile md-pull', 'data-at': i, 'aria-label': 'الحرف ' + u, onclick: () => {
+          if (b._pulled) { b._pulled = false; return; }
+          if (!locked) { pop(); select(sel === b ? null : b); }
+        } }, u);
+        b._at = i;
+        b.addEventListener('pointerdown', (e) => pull(e, b));
+        pulls.push(b);
+        return b;
+      }));
+      const choices = lv === 'easy' ? [madd, pick(Object.values(MADD_OF).filter((m) => m !== madd))] : Object.values(MADD_OF);
+      const goals = shuffle(choices).map((m) => {
+        const b = el('button', { class: 'sh-tile md-madd', 'aria-label': 'حرف المد ' + m, onclick: async () => {
+          if (locked) return;
+          const p = sel || (pulls.length === 1 ? pulls[0] : null);
+          if (!p) { fb.className = 'feedback'; fb.textContent = 'اختر الحرف الذي تمطّه أولًا'; return; }
+          lock(true); select(null);
+          await move(p, mid(p), mid(b), 300);
+          answer(p, b);
+        } }, m);
+        b._madd = m;
+        return b;
+      });
+      const shortBtn = hard ? el('button', { class: 'md-short', onclick: () => { if (!locked) { lock(true); select(null); answer(null, null); } } }, 'قصيرة، لا تُمَطّ') : null;
+      const mid = (n) => { const r = n.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+      const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const reach = (p) => Math.min(...goals.map((g) => dist(mid(g), mid(p))));
+      function select(b) { if (sel) sel.classList.remove('sel'); sel = b; if (b) b.classList.add('sel'); }
+      // the rubber band from the letter to a point on the screen: thinner the longer it gets
+      function rope(p, to, cls = '') {
+        const o = stage.getBoundingClientRect(), x = -o.left - stage.clientLeft, y = -o.top - stage.clientTop, a = mid(p), d = dist(a, to), t = Math.max(16, 46 - d / 12);
+        band.innerHTML = `<svg class="${cls}"><line x1="${a[0] + x}" y1="${a[1] + y}" x2="${to[0] + x}" y2="${to[1] + y}" stroke-width="${t}"/><circle cx="${to[0] + x}" cy="${to[1] + y}" r="${t / 2 + 7}"/></svg>`;
+        return d;
+      }
+      async function move(p, from, to, ms) {
+        const far = reach(p), steps = Math.round(ms / 20);
+        for (let i = 1; i <= steps; i++) {
+          const k = 1 - (1 - i / steps) ** 2;
+          draw(p._at, Math.min(1, rope(p, [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k]) / far));
+          await wait(20);
+        }
+      }
+      async function back(p, from) { await move(p, from, mid(p), 240); band.replaceChildren(); draw(); }
+      function pull(e, b) {
+        if (locked || stopPull || e.button) return;
+        const id = e.pointerId, from = [e.clientX, e.clientY], far = reach(b);
+        let on = false, over = null, now = from;
+        b._pulled = false;
+        const go2 = (ev) => {
+          if (ev.pointerId !== id) return;
+          now = [ev.clientX, ev.clientY];
+          if (!on) { if (dist(now, from) < 8) return; on = b._pulled = true; select(null); b.classList.add('on'); fb.textContent = ''; }
+          draw(b._at, Math.min(1, rope(b, now) / far));
+          over = goals.find((g) => { const r = g.getBoundingClientRect(); return now[0] > r.left - 14 && now[0] < r.right + 14 && now[1] > r.top - 14 && now[1] < r.bottom + 14; }) || null;
+          goals.forEach((g) => g.classList.toggle('over', g === over));
+        };
+        const stop = () => {
+          stopPull = null;
+          window.removeEventListener('pointermove', go2); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+          b.classList.remove('on'); goals.forEach((g) => g.classList.remove('over'));
+        };
+        const up = async (ev) => {
+          if (ev.pointerId !== id) return;
+          stop();
+          setTimeout(() => { b._pulled = false; }, 0);   // the click that follows a pull is not a tap
+          if (!on) return;
+          lock(true);
+          if (over && ev.type === 'pointerup') { rope(b, mid(over)); return answer(b, over); }
+          await back(b, now);   // let go on the way: it comes back, and that is not a mistake
+          lock(false);
+        };
+        stopPull = stop;
+        window.addEventListener('pointermove', go2); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+      }
+      // p: the letter that was pulled, g: the madd letter it reached; neither: the child said the word is short
+      async function answer(p, g) {
+        stopVoice();
+        const t = prof().skills.madd;
+        const bad = !p ? (isShort ? null : 'long') : isShort ? 'short' : p._at !== long ? 'place' : g._madd !== madd ? 'madd' : null;
+        if (!wrong) {
+          t.kinds[maddKind(w)][bad ? 'bad' : 'ok']++;
+          if (bad) t.errs[bad]++;
+          prof().stats.last = Date.now();
+          save();
+        }
+        if (bad) {
+          wrong++; play('wrong');
+          fb.className = 'feedback bad'; fb.textContent = bad === 'madd' ? MADD_GROWS[madd] : MADD_ERR[bad].say;
+          (g || shortBtn).classList.add('md-shake');
+          await wait(350);
+          if (p) await back(p, mid(g));
+          await wait(spoken ? 300 : 1000);
+          (g || shortBtn).classList.remove('md-shake');
+          await hear('full');
+          if (at !== navId) return;
+          if (wrong === 3) {
+            (isShort ? [shortBtn] : [pulls.find((x) => x._at === long), goals.find((x) => x._madd === madd)]).forEach((x) => x.classList.add('md-help'));
+            fb.className = 'feedback'; fb.textContent = 'لوّنّا لك الإجابة، أكملها أنت';
+          }
+          return lock(false);
+        }
+        if (!wrong) score++;
+        if (g) { g.classList.add('hit'); rope(p, mid(g), 'hit'); }
+        play('correct');
+        if (isShort) word.replaceChildren(el('span', { class: 'md-hot' }, w.word));
+        else word.replaceChildren(w.before, el('span', { class: 'md-hot' }, c + madd), w.after);
+        word.classList.add('done');
+        dots.set(q, wrong ? 'bad' : 'ok');
+        fb.className = 'feedback good'; fb.textContent = isShort ? 'أحسنت! كل حروفها قصيرة' : `أحسنت! ${c}${joins(c) ? T : ''} + ${madd} = ${c}${madd}`;
+        await wait(700);
+        band.replaceChildren();
+        if (spoken) {
+          if (lv === 'easy') { await hear('pair'); if (at !== navId) return; await wait(250); }
+          await hear('full'); if (at !== navId) return;
+          await wait(500);
+        } else await wait(1700);
+        q++;
+        if (q < N) show(); else end();
+      }
+      stage.replaceChildren(el('div', { class: 'sh-pic' }, spk, el('img', { class: 'main-pic', src: w.image, alt: '' })), word, letters, el('div', { class: 'md-goals' }, goals, shortBtn), fb, band);
+      draw(); lock(false);
+      hear('full');
+    }
+    function end() {
+      const t = prof().skills.madd, stars = starsFor(score, N), improved = stars > t.stars;
+      t.stars = Math.max(t.stars, stars);
+      save(); updateTotal();
+      finishReview(stars, `أجبت ${score} من ${N} من أول محاولة.` + (improved ? ' — رقم قياسي جديد!' : ''), 'ممتاز!', 'العب مرة أخرى');
+    }
+  }
+  function maddReport(t) {
+    const rows = Object.entries(MADD_KINDS).filter(([k]) => t.kinds[k].ok + t.kinds[k].bad);
+    if (!rows.length) return null;
+    const top = Object.entries(t.errs).sort((a, b) => b[1] - a[1])[0];
+    return [el('h3', {}, iconEl('madd'), 'المد'),
+      el('table', { class: 'rep-table md-table' },
+        el('thead', {}, el('tr', {}, ['المهارة', 'صح / خطأ', 'الدقة'].map((x) => el('th', {}, x)))),
+        el('tbody', {}, rows.map(([k, name]) => { const r = t.kinds[k]; return el('tr', {}, el('td', {}, name), el('td', {}, `${r.ok} / ${r.bad}`), el('td', {}, accBar(Math.round(100 * r.ok / (r.ok + r.bad))))); }))),
+      top[1] ? el('p', { class: 'md-conf' }, 'أكثر خطأ: ' + MADD_ERR[top[0]].why) : null].filter(Boolean);
   }
 
   /* ---------------- game 7: the word maze ---------------- */
@@ -1820,70 +2299,20 @@
     }
 
     /* ----- the writing card: the picture, and its word to trace with the pen ----- */
-    const COLORS = ['#ff6f3c', '#e63946', '#8e44ad', '#2f80ed', '#27ae60', '#f2b705', '#ff5fa2', '#2b2350'];
-    const savedPen = (() => { try { return JSON.parse(localStorage.getItem('trace-pen')) || {}; } catch { return {}; } })();
-    let COLOR = COLORS.includes(savedPen.c) ? savedPen.c : COLORS[0];
     function openWriting(it) {
       if (writing || H.busy || it.tidy) return;
       writing = true; held = null; queued = null;
       updateNear();
       const w = it.word;
-      const W = 760, Hc = 300;
-      const FAM = getComputedStyle(document.body).fontFamily;
-      const cv = el('canvas', { class: 'rm-canvas', width: W, height: Hc });
-      const g2 = cv.getContext('2d');
-      const plain = w.word.replace(RM_MARKS, '');
-      // the biggest size that fits the word in the box
-      g2.font = `bold 200px ${FAM}`;
-      const fs = Math.max(70, Math.min(190, Math.floor(200 * (W * 0.88) / Math.max(1, g2.measureText(w.word).width))));
-      const FONT = `bold ${fs}px ${FAM}`;
-      const BRUSH = Math.max(10, Math.min(18, Math.round(fs * 0.085)));
-      const text = (x, s) => { x.font = FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(s, W / 2, Hc / 2 + 12); };
-      const off = (draw) => { const c = document.createElement('canvas'); c.width = W; c.height = Hc; const x = c.getContext('2d'); draw(x); return x.getImageData(0, 0, W, Hc).data; };
-      // the letters must be coloured; the harakat may be coloured too without counting as outside
-      const mask = off((x) => { x.fillStyle = '#000'; text(x, plain); });
-      const zone = off((x) => { x.fillStyle = '#000'; x.strokeStyle = '#000'; x.lineWidth = Math.max(26, BRUSH) * 2.2; x.lineJoin = 'round'; text(x, w.word); x.font = FONT; x.strokeText(w.word, W / 2, Hc / 2 + 12); });
-      const inkCv = document.createElement('canvas'); inkCv.width = W; inkCv.height = Hc;
-      const ix = inkCv.getContext('2d');
-      const paint = () => { g2.clearRect(0, 0, W, Hc); g2.fillStyle = '#fff'; g2.fillRect(0, 0, W, Hc); g2.fillStyle = 'rgba(122,92,240,.2)'; text(g2, w.word); g2.drawImage(inkCv, 0, 0); };
-      const pctNum = el('b', { class: 'tr-pct' }, '0%'), pctBar = el('i');
-      const pctBox = el('div', { class: 'tr-meter' }, el('span', {}, 'نسبة الكتابة'), el('div', { class: 'tr-bar' }, pctBar), pctNum);
+      const pad = makeTracer(w.word);
       const fb = el('div', { class: 'feedback' });
-      function score() {
-        const d = ix.getImageData(0, 0, W, Hc).data;
-        let m = 0, mc = 0, inkN = 0, out = 0;
-        for (let p = 3; p < d.length; p += 16) {
-          const on = d[p] > 60;
-          if (mask[p] > 100) { m++; if (on) mc++; }
-          if (on) { inkN++; if (zone[p] < 60) out++; }
-        }
-        return { cover: m ? mc / m : 0, outside: inkN ? out / inkN : 1, inkN };
-      }
-      let pending = false;
-      const meter = () => { pending = false; const n = Math.round(score().cover * 100); pctNum.textContent = n + '%'; pctBar.style.width = n + '%'; pctBox.dataset.lv = n >= 70 ? 'top' : n >= 50 ? 'ok' : 'low'; };
-      const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * Hc / r.height]; };
-      let drawing = false, lastPt = null;
-      const line = (a, b) => {
-        ix.strokeStyle = COLOR; ix.lineWidth = BRUSH; ix.lineCap = ix.lineJoin = 'round';
-        ix.beginPath(); ix.moveTo(a[0], a[1]); ix.lineTo(b[0], b[1]); ix.stroke();
-        paint(); if (!pending) { pending = true; requestAnimationFrame(meter); }
-      };
-      cv.addEventListener('pointerdown', (e) => { e.preventDefault(); drawing = true; cv.setPointerCapture(e.pointerId); lastPt = pt(e); line(lastPt, [lastPt[0] + 0.1, lastPt[1]]); });
-      cv.addEventListener('pointermove', (e) => { if (!drawing) return; const p = pt(e); line(lastPt, p); lastPt = p; });
-      const stop = () => { drawing = false; };
-      cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
-      const clear = () => { ix.clearRect(0, 0, W, Hc); paint(); meter(); };
-      const colorBtns = COLORS.map((c) => el('button', { class: 'tr-color' + (c === COLOR ? ' on' : ''), style: `background:${c}`, 'aria-label': 'لون القلم', onclick: (e) => {
-        COLOR = c; try { localStorage.setItem('trace-pen', JSON.stringify({ w: 16, c })); } catch { /* storage off */ }
-        colorBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget)); pop();
-      } }));
       let checking = false;
       async function check() {
         if (checking) return;
-        const { cover, outside, inkN } = score();
-        if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'مرّر القلم فوق الكلمة أولًا'; return; }
+        const { cover, inkN } = pad.score();
+        if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'لوّن داخل إطار الكلمة أولًا'; return; }
         const pc = Math.round(cover * 100);
-        if (cover >= 0.7 && outside <= 0.35) {
+        if (cover >= 0.7) {
           checking = true;
           play('correct'); track(li, true);
           fb.className = 'feedback good'; fb.textContent = (pc >= 85 ? 'رائع! كتابة ممتازة' : 'أحسنت!') + ` — نسبتك ${pc}%`;
@@ -1893,21 +2322,18 @@
         } else {
           play('wrong'); track(li, false); fails++; it.tries++;
           fb.className = 'feedback bad';
-          fb.textContent = outside > 0.35 ? 'حاول أن تتبع الكلمة نفسها دون أن تخرج عنها' : `نسبتك ${pc}% — تحتاج إلى 70% على الأقل، أكمل الكلمة`;
+          fb.textContent = `نسبتك ${pc}% — تحتاج إلى 70% على الأقل، أكمل الكلمة`;
         }
       }
       const sayBtn = el('button', { class: 'mz-say', 'aria-label': 'اسمع الكلمة', html: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" fill="none"/></svg>', onclick: () => { pop(); say(w.word); } });
       openModal(el('div', { class: 'card modal-box rm-write' },
         el('h2', {}, `اكتب الكلمة لترتيب ${it.name}`),
         el('div', { class: 'rm-pic' }, el('img', { src: w.image, alt: w.word }), sayBtn),
-        pctBox, cv,
-        el('div', { class: 'tr-row rm-colors' }, colorBtns),
+        pad.meter, pad.canvas, pad.colors,
         el('div', { class: 'options' },
-          el('button', { class: 'btn ghost', onclick: clear }, 'امسح'),
+          el('button', { class: 'btn ghost', onclick: pad.clear }, 'امسح'),
           el('button', { class: 'btn green', onclick: check }, 'انتهيت'),
           el('button', { class: 'btn ghost', onclick: () => { closeModal(); writing = false; } }, 'رجوع')), fb));
-      const ready = document.fonts ? document.fonts.load(FONT).catch(() => {}) : Promise.resolve();
-      ready.then(() => { paint(); meter(); });
       say(w.word);
     }
 
@@ -2065,63 +2491,98 @@
   const fmMins = (sec) => { const m = Math.round(sec / 60); return m <= 1 ? 'دقيقة' : m === 2 ? 'دقيقتين' : `${fmNum(m)} دقائق`; };
   const fmLeft = (sec) => (sec < 60 ? `${fmNum(sec)} ثانية` : fmMins(Math.ceil(sec / 60) * 60));
 
-  // a pen pad: the text drawn faintly, the child goes over it; it says how much is covered
-  function makeTracer(text, { guide = 0.2, W = 760, H = 300 } = {}) {
-    const FAM = getComputedStyle(document.body).fontFamily;
-    const cv = el('canvas', { class: 'rm-canvas', width: W, height: H });
+  // a pen pad: the letter or word stands in a black outline and the child colours inside it.
+  // The colour never shows outside the outline; score() says how much is covered.
+  const PEN_COLORS = ['#ff6f3c', '#e63946', '#8e44ad', '#2f80ed', '#27ae60', '#f2b705', '#ff5fa2', '#2b2350'];
+  function penColor() {
+    try { const c = JSON.parse(localStorage.getItem('trace-pen'))?.c; return PEN_COLORS.includes(c) ? c : PEN_COLORS[0]; } catch { return PEN_COLORS[0]; }
+  }
+  function makeTracer(text, { W = 760, H = 300, max = 220, cls = 'rm-canvas', colorsCls = 'rm-colors', label = 'نسبة الكتابة', good = 70, fair = 50 } = {}) {
+    const layer = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c.getContext('2d', { willReadFrequently: true }); };
+    const cv = el('canvas', { class: cls, width: W, height: H });
     const g2 = cv.getContext('2d');
-    const plain = text.replace(RM_MARKS, '');
-    g2.font = `bold 200px ${FAM}`;
-    const fs = Math.max(70, Math.min(220, Math.floor(200 * (W * 0.8) / Math.max(1, g2.measureText(text).width))));
-    const FONT = `bold ${fs}px ${FAM}`;
-    const BRUSH = Math.max(10, Math.min(20, Math.round(fs * 0.085)));
-    const put = (x, s) => { x.font = FONT; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = 'rtl'; x.fillText(s, W / 2, H / 2 + 12); };
-    const off = (draw) => { const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'); draw(x); return x.getImageData(0, 0, W, H).data; };
-    let mask, zone;
-    const build = () => {
-      mask = off((x) => { x.fillStyle = '#000'; put(x, plain); });
-      zone = off((x) => { x.fillStyle = '#000'; x.strokeStyle = '#000'; x.lineWidth = Math.max(26, BRUSH) * 2.2; x.lineJoin = 'round'; put(x, text); x.font = FONT; x.strokeText(text, W / 2, H / 2 + 12); });
-    };
-    const inkCv = document.createElement('canvas'); inkCv.width = W; inkCv.height = H;
-    const ix = inkCv.getContext('2d');
-    const paint = () => { g2.clearRect(0, 0, W, H); g2.fillStyle = '#fff'; g2.fillRect(0, 0, W, H); g2.fillStyle = `rgba(122,92,240,${guide})`; put(g2, text); g2.drawImage(inkCv, 0, 0); };
-    const pctNum = el('b', { class: 'tr-pct' }, '0%'), pctBar = el('i');
-    const meterBox = el('div', { class: 'tr-meter' }, el('span', {}, 'نسبة الكتابة'), el('div', { class: 'tr-bar' }, pctBar), pctNum);
-    function score() {
-      if (!mask) return { cover: 0, outside: 1, inkN: 0 };
-      const d = ix.getImageData(0, 0, W, H).data;
-      let m = 0, mc = 0, inkN = 0, out = 0;
-      for (let p = 3; p < d.length; p += 16) {
-        const on = d[p] > 60;
-        if (mask[p] > 100) { m++; if (on) mc++; }
-        if (on) { inkN++; if (zone[p] < 60) out++; }
-      }
-      return { cover: m ? mc / m : 0, outside: inkN ? out / inkN : 1, inkN };
+    const ink = layer(), area = layer(), frame = layer();   // the colour, where it may go, the outline
+    const FAM = getComputedStyle(document.body).fontFamily;
+    let mask = null, brush = 16, put = null, color = penColor();
+    function build() {
+      // the biggest size that fits with its outline, with the drawn shape (not the line of text) in the middle
+      frame.font = `bold 200px ${FAM}`; frame.textAlign = 'center'; frame.direction = 'rtl';
+      const size = (m) => [m.actualBoundingBoxLeft + m.actualBoundingBoxRight, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent];
+      const [tw, th] = size(frame.measureText(text));
+      const fs = Math.floor(Math.min(max, 200 * (W - 60) / Math.max(1, tw), 200 * (H - 44) / Math.max(1, th)));
+      const edge = Math.max(5, fs * 0.036);
+      const font = `bold ${fs}px ${FAM}`;
+      frame.font = font;
+      const m = frame.measureText(text);
+      const x = W / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2;
+      const y = H / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+      brush = Math.max(12, Math.round(fs * 0.11));
+      put = (c, str, line = 0) => {
+        c.font = font; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.direction = 'rtl'; c.lineJoin = 'round';
+        if (line) { c.lineWidth = line; c.strokeText(str, x, y); }
+        c.fillText(str, x, y);
+      };
+      // the harakat may be coloured too, but only the letters are counted
+      const letters = layer(); put(letters, text.replace(RM_MARKS, ''));
+      mask = letters.getImageData(0, 0, W, H).data;
+      // the outline is outside the shape, so it takes nothing from it
+      frame.fillStyle = frame.strokeStyle = '#111'; put(frame, text, edge * 2);
+      frame.globalCompositeOperation = 'destination-out'; put(frame, text);
+      // the colour ends under the middle of the outline, so no white line stays between them
+      put(area, text, edge);
+      paint(); meter();
     }
+    function paint() {
+      g2.fillStyle = '#fff'; g2.fillRect(0, 0, W, H);
+      g2.drawImage(ink.canvas, 0, 0); g2.drawImage(frame.canvas, 0, 0);
+    }
+    function keepInside() { ink.globalCompositeOperation = 'destination-in'; ink.drawImage(area.canvas, 0, 0); ink.globalCompositeOperation = 'source-over'; }
+    function score() {
+      let m = 0, mc = 0, inkN = 0;
+      if (mask) {
+        const d = ink.getImageData(0, 0, W, H).data;
+        for (let p = 3; p < d.length; p += 16) {
+          const on = d[p] > 60;
+          if (on) inkN++;
+          if (mask[p] > 100) { m++; if (on) mc++; }
+        }
+      }
+      return { cover: m ? mc / m : 0, inkN };
+    }
+    const pctNum = el('b', { class: 'tr-pct' }, '0%'), pctBar = el('i');
+    const meterBox = el('div', { class: 'tr-meter' }, el('span', {}, label), el('div', { class: 'tr-bar' }, pctBar), pctNum);
     let pending = false;
-    const meter = () => { pending = false; const n = Math.round(score().cover * 100); pctNum.textContent = n + '%'; pctBar.style.width = n + '%'; meterBox.dataset.lv = n >= 70 ? 'top' : n >= 50 ? 'ok' : 'low'; };
-    const COLORS = ['#ff6f3c', '#e63946', '#8e44ad', '#2f80ed', '#27ae60', '#f2b705', '#ff5fa2', '#2b2350'];
-    const savedPen = (() => { try { return JSON.parse(localStorage.getItem('trace-pen')) || {}; } catch { return {}; } })();
-    let COLOR = COLORS.includes(savedPen.c) ? savedPen.c : COLORS[0];
+    function meter() {
+      pending = false;
+      const n = Math.round(score().cover * 100);
+      pctNum.textContent = n + '%'; pctBar.style.width = n + '%';
+      meterBox.dataset.lv = n >= good ? 'top' : n >= fair ? 'ok' : 'low';
+    }
     const pt = (e) => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; };
-    let drawing = false, lastPt = null;
-    const line = (a, b) => {
-      ix.strokeStyle = COLOR; ix.lineWidth = BRUSH; ix.lineCap = ix.lineJoin = 'round';
-      ix.beginPath(); ix.moveTo(a[0], a[1]); ix.lineTo(b[0], b[1]); ix.stroke();
-      paint(); if (!pending) { pending = true; requestAnimationFrame(meter); }
-    };
-    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); drawing = true; cv.setPointerCapture(e.pointerId); lastPt = pt(e); line(lastPt, [lastPt[0] + 0.1, lastPt[1]]); });
-    cv.addEventListener('pointermove', (e) => { if (!drawing) return; const p = pt(e); line(lastPt, p); lastPt = p; });
-    const stop = () => { drawing = false; };
+    let last = null;
+    function line(to) {
+      if (!mask) return;
+      ink.strokeStyle = color; ink.lineWidth = brush; ink.lineCap = ink.lineJoin = 'round';
+      ink.beginPath(); ink.moveTo(last[0], last[1]); ink.lineTo(to[0] + 0.1, to[1]); ink.stroke();
+      last = to;
+      keepInside(); paint();
+      if (!pending) { pending = true; requestAnimationFrame(meter); }
+    }
+    cv.addEventListener('pointerdown', (e) => { e.preventDefault(); cv.setPointerCapture(e.pointerId); last = pt(e); line(last); });
+    cv.addEventListener('pointermove', (e) => { if (last) line(pt(e)); });
+    const stop = () => { last = null; };
     cv.addEventListener('pointerup', stop); cv.addEventListener('pointercancel', stop);
-    const clear = () => { ix.clearRect(0, 0, W, H); paint(); meter(); };
-    const colorBtns = COLORS.map((c) => el('button', { class: 'tr-color' + (c === COLOR ? ' on' : ''), style: `background:${c}`, 'aria-label': 'لون القلم', onclick: (e) => {
-      COLOR = c; try { localStorage.setItem('trace-pen', JSON.stringify({ w: 16, c })); } catch { /* storage off */ }
+    const colorBtns = PEN_COLORS.map((c) => el('button', { class: 'tr-color' + (c === color ? ' on' : ''), style: `background:${c}`, 'aria-label': 'لون القلم', onclick: (e) => {
+      color = c; try { localStorage.setItem('trace-pen', JSON.stringify({ c })); } catch { /* storage off */ }
       colorBtns.forEach((b) => b.classList.toggle('on', b === e.currentTarget)); pop();
     } }));
-    const ready = document.fonts ? document.fonts.load(FONT).catch(() => {}) : Promise.resolve();
-    ready.then(() => { build(); paint(); meter(); });
-    return { canvas: cv, meter: meterBox, colors: el('div', { class: 'tr-row rm-colors' }, colorBtns), score, clear };
+    // the shape is drawn with the program font, so wait until it is ready
+    (document.fonts ? document.fonts.load(`bold 200px ${FAM}`).catch(() => {}) : Promise.resolve()).then(build);
+    return {
+      canvas: cv, meter: meterBox, colors: el('div', { class: 'tr-row ' + colorsCls }, colorBtns), score,
+      clear() { ink.clearRect(0, 0, W, H); paint(); meter(); },
+      fill(c) { if (put) { ink.fillStyle = ink.strokeStyle = c; put(ink, text, 4); paint(); meter(); } },
+    };
   }
 
   function gameFarm(li) {
@@ -3052,23 +3513,23 @@
           } }, el('img', { src: w.image, alt: '' })));
           body.replaceChildren(el('div', { class: 'fm-pics' }, btns));
         },
-        // draw the letter (easy) or a whole word (middle, hard) over its faint shape
+        // draw the letter (easy) or a whole word (middle, hard) inside its outline
         trace() {
           const easy = lv.id === 'easy';
           const w = easy ? null : pick(picWords.length ? picWords : [{ word: L.letter }]);
           const text = easy ? L.letter : w.word;
           const need = lv.id === 'hard' ? 0.75 : 0.7;
-          const pad = makeTracer(text, { guide: lv.id === 'hard' ? 0.1 : easy ? 0.25 : 0.2 });
+          const pad = makeTracer(text);
           title.textContent = easy ? `ارسم حرف ${L.name}` : 'اكتب الكلمة بالقلم';
           say(easy ? `ارسم حرف ${L.name}` : 'اكتب كلمة ' + w.word);
           let tried = false;
           const check = () => {
             if (done) return;
-            const { cover, outside, inkN } = pad.score();
-            if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'مرّر القلم فوق الشكل أولًا'; return; }
+            const { cover, inkN } = pad.score();
+            if (!inkN) { fb.className = 'feedback bad'; fb.textContent = 'لوّن داخل الإطار أولًا'; return; }
             const pc = Math.round(cover * 100);
-            if (cover >= need && outside <= 0.35) { track(li, !tried); win(!tried); }
-            else { tried = true; wrong(outside > 0.35 ? 'تتبع الشكل نفسه دون أن تخرج عنه' : `نسبتك ${pc}% — تحتاج إلى ${Math.round(need * 100)}% على الأقل`); }
+            if (cover >= need) { track(li, !tried); win(!tried); }
+            else { tried = true; wrong(`نسبتك ${pc}% — تحتاج إلى ${Math.round(need * 100)}% على الأقل`); }
           };
           body.replaceChildren(w && w.image ? picRow(w) : '', pad.meter, pad.canvas, pad.colors,
             el('div', { class: 'options' }, el('button', { class: 'btn ghost', onclick: pad.clear }, 'امسح'), el('button', { class: 'btn green', onclick: check }, 'انتهيت')));
@@ -4451,7 +4912,7 @@
         busy = true;
         word.textContent = words[i].word;
         setRing(null);
-        tip('أسمعك… اقرأ الآن', 'on');
+        tip('أسمعك… اقرأ الكلمة مرة واحدة', 'on');
         btn.classList.add('on');
         rec = mic.record((v) => btn.style.setProperty('--v', v));
         const pcm = await rec.done;
@@ -4492,24 +4953,30 @@
   async function openMic() {
     if (!navigator.mediaDevices) throw new Error('no microphone');
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: false, noiseSuppression: true, autoGainControl: true } });
-    let ac = null, tap;
+    let ac = null, tap, on = null;
+    const past = [];   // how loud the last seconds were: the noise of the room is known before the child starts
     try {
       ac = new AudioContext({ sampleRate: 16000 });
       await ac.resume();
       tap = ac.createScriptProcessor(1024, 1, 1);
-      ac.createMediaStreamSource(stream).connect(tap); tap.connect(ac.destination);
+      const rumble = new BiquadFilterNode(ac, { type: 'highpass', frequency: 90 });   // a fan, the hum of the electricity
+      ac.createMediaStreamSource(stream).connect(rumble).connect(tap); tap.connect(ac.destination);
     } catch (e) {   // never leave the microphone open
       stream.getTracks().forEach((t) => t.stop());
       if (ac) ac.close();
       throw e;
     }
-    let on = null;
-    tap.onaudioprocess = (e) => { if (on) on(new Float32Array(e.inputBuffer.getChannelData(0))); };
+    tap.onaudioprocess = (e) => {
+      const b = new Float32Array(e.inputBuffer.getChannelData(0)), v = Math.sqrt(b.reduce((s, x) => s + x * x, 0) / b.length);
+      past.push(v); if (past.length > 60) past.shift();
+      if (on) on(b, v);
+    };
+    const room = () => past.slice().sort((a, b) => a - b)[Math.floor(past.length * 0.2)] || 0;
     return {
       // ends by itself after the child stops speaking
       record(level) {
         const buf = [], MS = 64;   // one block is 64 ms
-        let ms = 0, voice = 0, silence = 0, floor = 1, end;
+        let ms = 0, voice = 0, silence = 0, peak = 0, since = 0, end;
         const done = new Promise((ok) => { end = ok; });
         const stop = () => {
           if (!on) return;
@@ -4518,13 +4985,12 @@
           buf.forEach((b, k) => out.set(b, k * 1024));
           end(out);
         };
-        on = (b) => {
-          buf.push(b); ms += MS;
-          const v = Math.sqrt(b.reduce((s, x) => s + x * x, 0) / b.length);
-          if (ms > MS) floor = Math.min(floor, v + 0.0005);
+        on = (b, v) => {
+          buf.push(b); ms += MS; peak = Math.max(peak, v);
           level(Math.min(1, v * 9));
-          if (v > Math.max(0.008, floor * 3)) { voice += MS; silence = 0; } else silence += MS;
-          if ((voice >= 190 && silence >= 1100) || (voice < 190 && ms > 7000) || ms > 12000) stop();
+          // speech is louder than the room, and not much weaker than the loudest part of the word
+          if (v > Math.max(0.004, room() * 1.8, peak * 0.12)) { since = since || ms; voice += MS; silence = 0; } else silence += MS;
+          if ((voice >= 190 && silence >= 750) || (voice < 190 && ms > 5000) || (voice >= 190 && ms - since > 5000)) stop();
         };
         return { done, stop };
       },
@@ -5198,7 +5664,7 @@
       el('div', { class: 'settings-row' }, 'مسح نجوم وتقدم ' + prof().name,
         el('button', { class: 'btn ghost', style: 'font-size:18px;padding:8px 16px', onclick: (e) => {
           const b = e.currentTarget;
-          if (b.dataset.sure) { const p = prof(); p.progress = {}; p.stickers = []; p.stats = { letters: {}, conf: {}, time: 0 }; save(); updateTotal(); closeModal(); route(); }
+          if (b.dataset.sure) { const p = prof(); p.progress = {}; p.stickers = []; p.stats = { letters: {}, conf: {}, time: 0 }; p.skills = cleanSkills(); save(); updateTotal(); closeModal(); route(); }
           else { b.dataset.sure = '1'; b.textContent = 'متأكد؟ اضغط مرة أخرى'; }
         } }, 'مسح')),
       el('div', { class: 'settings-row' }, 'الكلمات والصور', el('button', { class: 'btn orange', style: 'font-size:18px;padding:8px 16px', onclick: () => { closeModal(); go('#/words'); } }, 'إدارة الكلمات')),

@@ -187,7 +187,7 @@
        Checked: every letter against the letters that sound like it, and every haraka inside the word against the others.
        Not checked: the haraka or tanween on the last letter (stopping on a word without it is correct, and the model
        cannot hear it), the shadda, and a haraka before its own long vowel (the long vowel is checked as a letter).
-       The numbers were set on about 450 recorded words, half of them with a mistake on purpose. */
+       A correct reading must not be refused, so a doubtful letter or haraka is let pass. */
     const SOUNDS = {
       'ت': 'طدث', 'ط': 'تض', 'د': 'ضت', 'ض': 'دظ', 'س': 'صشثز', 'ص': 'سز', 'ث': 'سفت', 'ذ': 'زظد', 'ز': 'ذسظ', 'ظ': 'ضزذ',
       'ح': 'هخع', 'ه': 'حأ', 'خ': 'حغك', 'غ': 'خعق', 'ع': 'أحغ', 'أ': 'عه', 'إ': 'عه', 'آ': 'عه', 'ء': 'عه', 'ئ': 'عي', 'ؤ': 'عو', 'ق': 'كغأ', 'ك': 'قتخ',
@@ -221,26 +221,39 @@
     }
     const padded = (x, n) => { const q = new Float32Array(x.length + 2 * n); q.set(x, n); return q; };
 
-    // the spoken part of the recording (null when nothing was said)
+    // the spoken parts of the recording, divided where the child stopped for a moment; empty when nothing was said
     function spoken(x) {
       const W = 320, n = Math.floor(x.length / W), e = [];
       for (let i = 0; i < n; i++) { let s = 0; for (let k = 0; k < W; k++) s += x[i * W + k] ** 2; e.push(Math.sqrt(s / W)); }
       const order = e.slice().sort((a, b) => a - b), noise = order[Math.floor(n * 0.1)] || 0, top = order[Math.floor(n * 0.98)] || 0;
-      if (top < 0.004 || top < noise * 2.5) return null;
-      const lim = Math.max(noise * 2, top * 0.06);
-      let a = 0, b = n - 1;
-      while (a < b && e[a] < lim) a++;
-      while (b > a && e[b] < lim) b--;
-      if (b - a < 6) return null;
-      const out = x.slice(Math.max(0, a - 5) * W, Math.min(n, b + 6) * W), g = 0.1 / top;
-      return out.map((v) => v * g);
+      if (top < 0.003 || top < noise * 2) return [];
+      const lim = Math.max(noise * 1.7, top * 0.06), GAP = 12, parts = [];   // 12 steps are a quarter of a second
+      for (let i = 0; i < n; i++) {
+        if (e[i] < lim) continue;
+        const p = parts[parts.length - 1];
+        if (p && i - p[1] <= GAP) p[1] = i; else parts.push([i, i]);
+      }
+      const g = 0.1 / top, cut = ([a, b]) => x.slice(Math.max(0, a - 5) * W, Math.min(n, b + 6) * W).map((v) => v * g);
+      const real = parts.filter(([a, b]) => b - a >= 6);   // shorter ones are clicks
+      if (!real.length) return [];
+      // a word said again and again is marked by its best reading; all of it together is for a word read in pieces
+      return real.length === 1 ? [cut(real[0])] : [...real.slice(-3).reverse(), [real[0][0], real[real.length - 1][1]]].map(cut);
     }
 
     async function score(pcm, word) {
-      const x = spoken(pcm);
-      if (!x) return { quiet: true };
+      let best = null;
+      for (const x of spoken(pcm)) {
+        const r = await mark(x, word);
+        if (!best || r.pct > best.pct) best = r;
+        if (best.pct >= 85) break;
+      }
+      return best || { quiet: true };
+    }
+    const plain = (t) => t.replace(/[^ء-ي]/g, '').replace(/ـ/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ا');
+    async function mark(x, word) {
       const slow = slowDown(x, x.length < 20000 ? 1.5 : 1.25);
       const runs = [await listen(padded(x, 4800)), await listen(padded(slow, 6400))];
+      const exact = runs.some((r) => plain(r.heard) === plain(word));   // the listener wrote the very same letters: a doubt about a haraka is then mostly the listener's own mistake
       const cs = [...word].filter((c) => c !== 'ـ').map((c) => (c === ' ' ? START : c)), END = ['', '.'];
       let last = cs.length - 1;
       while (last > 0 && isMark(cs[last])) last--;
@@ -267,7 +280,7 @@
         if (!isMark(c)) {
           if (!SOUNDS[c]) return;
           const d = Math.max(...[...SOUNDS[c]].map((o) => test(i, [o]))) - me;
-          units.push({ i, kind: 'letter', p: sig((1.6 - d) / 0.8) });
+          units.push({ i, kind: 'letter', p: exact ? 1 : sig((LETTER - d) / EASE), d });
         } else if (i < last && MARKS.includes(c)) {
           const next = cs[i + 1];
           if ((c === FATHA && 'اى'.includes(next)) || (c === DAMMA && next === 'و') || (c === KASRA && next === 'ي')) return;
@@ -275,7 +288,7 @@
           const opts = [FATHA, DAMMA, KASRA].concat(c === SUKUN ? [SUKUN] : []);
           const v = opts.map((o) => test(i, [o]) + (o === FATHA ? 0 : 1)), mine = v[opts.indexOf(c)];
           const k = v.map((y, j) => (opts[j] === c ? -Infinity : y)), d = Math.max(...k) - mine;
-          units.push({ i, kind: 'mark', p: sig((HARAKA - d) / 0.8), heard: opts[k.indexOf(Math.max(...k))], d });
+          units.push({ i, kind: 'mark', p: Math.max(exact ? 0.7 : 0, sig((HARAKA - d) / EASE)), heard: opts[k.indexOf(Math.max(...k))], d });
         }
       });
       const mean = (k) => { const a = units.filter((u) => u.kind === k); return a.length ? a.reduce((s, u) => s + u.p, 0) / a.length : 1; };
@@ -285,7 +298,8 @@
       const weak = whole > 0.5 ? units.filter((u) => u.p < 0.4).sort((a, b) => a.p - b.p)[0] : null;
       return { pct, whole: +whole.toFixed(2), weak: weak ? { at: weak.i, kind: weak.kind, heard: weak.heard } : null, heard: runs[0].heard, units };
     }
-    const HARAKA = 1.6;   // how much better another haraka must fit before it counts as a mistake
+    // how much better another letter or haraka must fit before it counts as a mistake, and how sharply
+    const LETTER = 4, HARAKA = 3, EASE = 1.2;
   }
 
   /* ---------------- loading, and talking to the worker ---------------- */

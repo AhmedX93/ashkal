@@ -285,6 +285,31 @@
       '<path d="M48 2v5M20 14l4 4M76 14l-4 4M10 38h5M86 38h-5" fill="none" stroke="#ffb31a" stroke-width="4"/>',
       rg('g', '#fffbe0', '#ffd24a', .4, .35)),
 
+    // a letter tile with a shadda on it
+    shadda: wrap(
+      shadow(48, 88, 30) +
+      '<rect x="14" y="14" width="68" height="70" rx="18" fill="url(#ID-s)"/>' +
+      '<path d="M26 32v10c0 15 21 15 21 0v-8v8c0 15 23 15 23 0V32" fill="none" stroke="#fff" stroke-width="8"/>' +
+      '<path d="M34 70h28" fill="none" stroke="#fff" stroke-width="6" opacity=".8"/>',
+      lg('s', '#ffb66b', '#f07a2e')),
+
+    // a letter tile pulled out like a rubber band
+    madd: wrap(
+      shadow(48, 88, 30) +
+      '<rect x="46" y="16" width="38" height="40" rx="12" fill="url(#ID-s)"/>' +
+      '<path d="M58 48L26 70" fill="none" stroke="#ff9a2e" stroke-width="11"/>' +
+      '<path d="M55 40h20M65 27v0" fill="none" stroke="#fff" stroke-width="7"/>' +
+      '<circle cx="24" cy="70" r="14" fill="#fff" stroke="#7a5cf0" stroke-width="5"/><path d="M24 63v14" fill="none" stroke="#5a3fcf" stroke-width="5"/>',
+      lg('s', '#ffb66b', '#f07a2e')),
+
+    // an ear that hears a tanween
+    tanween: wrap(
+      shadow(44, 88, 22) +
+      '<path d="M22 44a24 24 0 0 1 48 0c0 14-12 16-14 26-2 9-8 14-15 14-8 0-13-6-13-13" fill="url(#ID-e)"/>' +
+      '<path d="M33 45a13 13 0 0 1 26 0c0 8-9 9-9 16-4-1-7-3-8-6" fill="none"/>' +
+      '<path d="M72 18l14-6M74 29l14-6" fill="none" stroke="#7350e0" stroke-width="6"/>' + shine('M29 38a16 16 0 0 1 8-10'),
+      lg('e', '#ffe0c2', '#ffb98a')),
+
     // wrapped gift (sticker album)
     gift: wrap(
       shadow(48, 87, 32) +
