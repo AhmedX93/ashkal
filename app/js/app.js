@@ -76,7 +76,7 @@
   const safePic = (v, max = 2e6) => (typeof v === 'string' && v.length <= max && (PIC_FILE.test(v) || PIC_DATA.test(v)) ? v : '');
 
   /* ---------------- progress ---------------- */
-  // the free sample (sample.js sets __SAMPLE): only the first FREE letters open, and it needs no activation
+  // the free sample (sample.js sets __SAMPLE): only the first FREE letters and the games on all letters open, and it needs no activation
   const SAMPLE = !!window.__SAMPLE;
   const FREE = SAMPLE ? 3 : LETTERS.length;
   const KEY = SAMPLE ? 'hadiqat-alarabiya-sample-v1' : 'ashkal-alhuruf-v1';
@@ -117,6 +117,15 @@
     long: { say: 'في الكلمة صوت طويل، انتبه إليه', why: 'لا ينتبه إلى الصوت الطويل في الكلمة.' },
     short: { say: 'هذه الكلمة قصيرة، لا نمطّ فيها حرفًا', why: 'يمطّ حرفًا في كلمة قصيرة.' },
   };
+  // the sukun game: what is asked, and what can go wrong
+  const SUKUN_KINDS = { moves: 'الحرف المتحرك', still: 'الحرف الساكن', find: 'تحديد مكان السكون', none: 'الكلمات التي لا سكون فيها' };
+  const SUKUN_ERR = {
+    goes: { why: 'يظن أن الحرف الساكن متحرك.' },
+    stops: { why: 'يظن أن الحرف المتحرك ساكن.' },
+    place: { say: 'هذا الحرف يمشي صوته، انتبه إلى الحرف الذي يقف', why: 'يضع السكون على حرف متحرك.' },
+    missed: { say: 'في الكلمة حرف يقف صوته، انتبه إليه', why: 'لا ينتبه إلى الحرف الساكن في الكلمة.' },
+    extra: { say: 'كل الحروف في هذه الكلمة يمشي صوتها', why: 'يضع سكونًا في كلمة لا سكون فيها.' },
+  };
   const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z M15.5 9a4 4 0 0 1 0 6 M18 6.500a8 8 0 0 1 0 11"/></svg>';
   function cleanSkills(s) {
     const t = isObj(s) && isObj(s.tanween) ? s.tanween : {}, old = isObj(t.kinds) ? t.kinds : {}, kinds = {}, conf = {};
@@ -128,7 +137,10 @@
     const m = isObj(s) && isObj(s.madd) ? s.madd : {}, mk = isObj(m.kinds) ? m.kinds : {}, me = isObj(m.errs) ? m.errs : {}, mKinds = {}, mErrs = {};
     for (const k of Object.keys(MADD_KINDS)) { const r = isObj(mk[k]) ? mk[k] : {}; mKinds[k] = { ok: intIn(r.ok, 0, 1e9), bad: intIn(r.bad, 0, 1e9) }; }
     for (const k of Object.keys(MADD_ERR)) mErrs[k] = intIn(me[k], 0, 1e9);
-    return { tanween: { stars: intIn(t.stars, 0, 3), kinds, conf }, shadda: { stars: intIn(h.stars, 0, 3), modes, errs }, madd: { stars: intIn(m.stars, 0, 3), kinds: mKinds, errs: mErrs } };
+    const u = isObj(s) && isObj(s.sukun) ? s.sukun : {}, uk = isObj(u.kinds) ? u.kinds : {}, ue = isObj(u.errs) ? u.errs : {}, uKinds = {}, uErrs = {};
+    for (const k of Object.keys(SUKUN_KINDS)) { const r = isObj(uk[k]) ? uk[k] : {}; uKinds[k] = { ok: intIn(r.ok, 0, 1e9), bad: intIn(r.bad, 0, 1e9) }; }
+    for (const k of Object.keys(SUKUN_ERR)) uErrs[k] = intIn(ue[k], 0, 1e9);
+    return { tanween: { stars: intIn(t.stars, 0, 3), kinds, conf }, shadda: { stars: intIn(h.stars, 0, 3), modes, errs }, madd: { stars: intIn(m.stars, 0, 3), kinds: mKinds, errs: mErrs }, sukun: { stars: intIn(u.stars, 0, 3), kinds: uKinds, errs: uErrs } };
   }
   const newProfile = (name, avatar, progress) => ({
     id: 'p' + Date.now().toString(36) + Math.floor(Math.random() * 1e4), name, avatar, level: 'normal',
@@ -178,7 +190,7 @@
   const letterStars = (li, p = prof()) => Math.floor(GAMES.reduce((s, g) => s + gameStars(li, g.id, p), 0) / GAMES.length);
   // a letter is finished when the child has 2+ stars in at least 8 of its games
   const letterDone = (li, p = prof()) => GAMES.filter((g) => gameStars(li, g.id, p) >= 2).length >= 8;
-  const totalStars = (p = prof()) => LETTERS.reduce((s, _, i) => s + GAMES.reduce((t, g) => t + gameStars(i, g.id, p), 0), 0) + p.skills.tanween.stars + p.skills.shadda.stars + p.skills.madd.stars;
+  const totalStars = (p = prof()) => LETTERS.reduce((s, _, i) => s + GAMES.reduce((t, g) => t + gameStars(i, g.id, p), 0), 0) + p.skills.tanween.stars + p.skills.shadda.stars + p.skills.madd.stars + p.skills.sukun.stars;
   // letters finished before the stickers existed still earn their sticker
   store.profiles.forEach((p) => LETTERS.forEach((_, i) => { if (letterDone(i, p) && !p.stickers.includes(i)) p.stickers.push(i); }));
   function recordStars(li, gid, stars) {
@@ -364,7 +376,7 @@
     if (!SAMPLE && WEB_COPY) return lockedPage(true);
     if (!SAMPLE && !LAUNCHED) return lockedPage(false);
     if (SAMPLE && ((['letter', 'learn', 'game', 'cert'].includes(parts[0]) && li >= FREE)
-      || (parts[0] === 'game' && parts[2] === 'read') || parts[0] === 'skill')) return fullPage();
+      || (parts[0] === 'game' && parts[2] === 'read'))) return fullPage();
     if (parts[0] === 'letter' && LETTERS[li]) return letterPage(li);
     if (parts[0] === 'learn' && LETTERS[li]) return learnPage(li);
     if (parts[0] === 'game' && LETTERS[li] && own(GAME_FN, parts[2])) return GAME_FN[parts[2]](li);
@@ -374,6 +386,7 @@
     if (parts[0] === 'skill' && parts[1] === 'tanween') return gameTanween();
     if (parts[0] === 'skill' && parts[1] === 'shadda') return gameShadda();
     if (parts[0] === 'skill' && parts[1] === 'madd') return gameMadd();
+    if (parts[0] === 'skill' && parts[1] === 'sukun') return gameSukun();
     if (parts[0] === 'stickers') return stickersPage(parts[1]);
     if (parts[0] === 'cert') return certPage(parts[1]);
     if (parts[0] === 'report') return reportPage();
@@ -392,7 +405,7 @@
     view.append(el('div', { class: 'msg-page fade-in' }, el('section', { class: 'panel msg-panel' },
       iconEl('lock', 'sample-lock'),
       el('h2', {}, 'في النسخة الكاملة'),
-      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها. باقي الحروف وقراءة الكلمات وألعاب التنوين والشدة والمد في النسخة الكاملة.`),
+      el('p', {}, `هذه عينة مجانية من «حديقة العربية» فيها أول ثلاثة حروف بكل ألعابها، وألعاب التنوين والشدة والمد والسكون. باقي الحروف وقراءة الكلمات في النسخة الكاملة.`),
       el('button', { class: 'btn green', onclick: () => go('#/') }, 'العب بحروف العينة'))));
   }
   function lockedPage(site) {
@@ -425,12 +438,17 @@
           done < ALL ? el('button', { class: 'btn orange hero-cta', onclick: () => go('#/letter/' + cur) }, `تابع الرحلة: حرف ${LETTERS[cur].letter}`) : null)),
       el('div', { class: 'quick-row fade-in' },
         quickTile('bulb', 'مراجعة ذكية', 'أسئلة على الحروف الصعبة', 'q-review', () => go('#/review')),
-        quickTile(SAMPLE ? 'lock' : 'tanween', 'اسمع التنوين', SAMPLE ? 'في النسخة الكاملة' : 'اسمع الكلمة واختر تنوينها', 'q-tanween', () => go('#/skill/tanween')),
-        quickTile(SAMPLE ? 'lock' : 'shadda', 'فُكّ وركّب الشدة', SAMPLE ? 'في النسخة الكاملة' : 'اجمع حرفين في حرف مشدد', 'q-shadda', () => go('#/skill/shadda')),
-        quickTile(SAMPLE ? 'lock' : 'madd', 'مُطّ الحرف', SAMPLE ? 'في النسخة الكاملة' : 'مُدّ الحركة لتصير حرف مد', 'q-madd', () => go('#/skill/madd')),
         quickTile('gift', 'ألبوم الملصقات', `${p.stickers.length} من ${ALL} ${ALL > 2 && ALL < 11 ? 'ملصقات' : 'ملصقًا'}`, 'q-stickers', () => go('#/stickers')),
         quickTile('kids', 'الأطفال', `${store.profiles.length} ${store.profiles.length > 2 && store.profiles.length < 11 ? 'أطفال' : 'طفل'}`, 'q-kids', () => go('#/profiles')),
         quickTile('report', 'تقرير ولي الأمر', 'للكبار فقط', 'q-report', () => parentGate(() => go('#/report')))),
+      // games that are not about one letter
+      el('section', { class: 'panel skills-panel fade-in' },
+        secTitle('blocks', 'ألعاب على كل الحروف'),
+        el('div', { class: 'quick-row' },
+          quickTile('sukun', 'امشِ أو قف', 'فرّق بين الحركة والسكون', 'q-sukun', () => go('#/skill/sukun')),
+          quickTile('tanween', 'اسمع التنوين', 'اسمع الكلمة واختر تنوينها', 'q-tanween', () => go('#/skill/tanween')),
+          quickTile('shadda', 'فُكّ وركّب الشدة', 'اجمع حرفين في حرف مشدد', 'q-shadda', () => go('#/skill/shadda')),
+          quickTile('madd', 'مُطّ الحرف', 'مُدّ الحركة لتصير حرف مد', 'q-madd', () => go('#/skill/madd')))),
       el('section', { class: 'panel journey-panel fade-in' },
         secTitle('map', 'رحلة الحروف', el('small', { class: 'sec-note' }, SAMPLE ? `في هذه العينة المجانية أول ثلاثة حروف` : 'اضغط على أي حرف لتبدأ')),
         journey(cur)));
@@ -1172,12 +1190,13 @@
           el('div', {}, el('b', {}, mins + ' د'), el('small', {}, 'وقت اللعب'))),
         el('h3', {}, iconEl('bulb'), 'توصيات'),
         el('ul', {}, weak.length ? weak.slice(0, 5).map((x) => el('li', {}, `حرف ${x.L.name}: الدقة ${x.a}% — يُنصح بمراجعة صفحة «تعلّم الحرف» ثم لعبة «أكمل الكلمة».`))
-          : el('li', {}, sum.ok + sum.bad ? 'لا توجد حروف ضعيفة حتى الآن، أحسنت!' : (tanweenReport(p.skills.tanween) || shaddaReport(p.skills.shadda) || maddReport(p.skills.madd) ? '' : 'لم يلعب الطفل بعد. ') + 'ابدأ بالحرف الأول من رحلة الحروف.')),
+          : el('li', {}, sum.ok + sum.bad ? 'لا توجد حروف ضعيفة حتى الآن، أحسنت!' : (tanweenReport(p.skills.tanween) || shaddaReport(p.skills.shadda) || maddReport(p.skills.madd) || sukunReport(p.skills.sukun) ? '' : 'لم يلعب الطفل بعد. ') + 'ابدأ بالحرف الأول من رحلة الحروف.')),
         conf.length ? [el('h3', {}, iconEl('puzzle'), 'أكثر الحروف التي يخلط بينها'),
           el('ul', { class: 'conf' }, conf.map(([k, n]) => { const [r, c] = k.split('|'); return el('li', {}, el('b', { class: 'g' }, r), ' ← اختار ', el('b', { class: 'g bad' }, c), ` (${n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : n < 11 ? n + ' مرات' : n + ' مرة'})`); }))] : null,
         tanweenReport(p.skills.tanween),
         shaddaReport(p.skills.shadda),
         maddReport(p.skills.madd),
+        sukunReport(p.skills.sukun),
         el('h3', {}, iconEl('blocks'), 'الحروف'),
         el('table', { class: 'rep-table' },
           el('thead', {}, el('tr', {}, el('th', {}, 'الحرف'), el('th', {}, 'النجوم'), el('th', {}, 'ألعاب منتهية'), el('th', {}, 'صح / خطأ'), el('th', {}, 'الدقة'))),
@@ -1697,6 +1716,200 @@
         el('thead', {}, el('tr', {}, ['المهارة', 'صح / خطأ', 'الدقة'].map((x) => el('th', {}, x)))),
         el('tbody', {}, rows.map(([k, name]) => { const r = t.kinds[k]; return el('tr', {}, el('td', {}, name), el('td', {}, `${r.ok} / ${r.bad}`), el('td', {}, accBar(Math.round(100 * r.ok / (r.ok + r.bad))))); }))),
       top[1] ? el('p', { class: 'md-conf' }, 'أكثر خطأ: ' + MADD_ERR[top[0]].why) : null].filter(Boolean);
+  }
+
+  /* ---------------- the letter goes on or stops: haraka and sukun ---------------- */
+  // Easy and normal: a car drives along the letters of the word, and at a letter the child says if its sound goes on (a haraka) or stops
+  // (a sukun). Easy asks one letter of every word, normal asks them all. Hard: the word is written with no marks, and the child puts the
+  // sukun on its letter, or says that there is none. The last letter is never asked: at a stop every last letter is still.
+  // The words are in sukun.js, the sounds in the sukun folder. Until they are recorded (SUKUN_VOICE) it is played without the voice.
+  const SUKUN = '\u0652', HARAKA_NAME = { '\u064e': 'فتحة', '\u064f': 'ضمة', '\u0650': 'كسرة' };
+  const isStill = (u) => u[u.length - 1] === SUKUN;
+  const SK_CAR = '<svg viewBox="0 0 120 62" aria-hidden="true"><path d="M8 46V34q0-7 8-9l16-4 14-13q4-4 10-4h26q7 0 11 6l8 12 8 3q7 2 7 9v12z" fill="#ff9a2e" stroke="#2b2350" stroke-width="4" stroke-linejoin="round"/><path d="M42 22l10-10h12v10zM70 12h12l7 10H70z" fill="#dff3ff" stroke="#2b2350" stroke-width="3" stroke-linejoin="round"/><circle class="lamp" cx="114" cy="33" r="7" fill="#ff3b1f"/><g fill="#2b2350"><circle cx="32" cy="48" r="11"/><circle cx="92" cy="48" r="11"/></g><g fill="#fff"><circle cx="32" cy="48" r="4"/><circle cx="92" cy="48" r="4"/></g></svg>';
+  // words without a sukun are always mixed in, so that "the second letter stops" is never a safe guess
+  function sukunWords(lv) {
+    const all = (window.SUKUN_WORDS || []).map((w) => ({ ...w, units: w.word.match(/[^\u064b-\u0652][\u064b-\u0652]*/g) }));
+    const take = (kind, n) => shuffle(all.filter((w) => w.kind === kind)).slice(0, n);
+    if (lv === 'hard') return shuffle([...take('bounce', 4), ...take('clear', 3), ...take('none', 3)]);
+    if (lv === 'normal') return shuffle([...take('clear', 7), ...take('none', 3)]);
+    // easy: five still letters and five moving ones
+    const ask = (w, still) => ({ ...w, ask: pick(w.units.map((u, i) => i).filter((i) => i < w.units.length - 1 && isStill(w.units[i]) === still)) });
+    return shuffle([...take('clear', 8).map((w, i) => ask(w, i < 5)), ...take('none', 2).map((w) => ask(w, false))]);
+  }
+  function gameSukun() {
+    const N = 10, lv = lvlId(), hard = lv === 'hard', spoken = !!window.SUKUN_VOICE, words = sukunWords(lv), at = navId;
+    setTop(hard ? 'أين السكون؟' : 'امشِ أو قف', '#/');
+    const dots = dotsBar(N), stage = el('section', { class: 'card stage sk-stage' });
+    view.append(el('div', { class: 'game-top' }, el('div', { class: 'q-progress' }, dots.node)),
+      el('p', { class: 'prompt' }, (spoken ? 'اسمع الكلمة' : 'انطق اسم الصورة') + (hard ? '، ثم ضع السكون على الحرف الذي يقف صوته' : ': هل صوت الحرف الملوّن يمشي أم يقف؟')), stage);
+    if (words.length < N) return emptyGame(stage);
+    let q = 0, score = 0, stopDrag = null, watch = null;
+    cleanup = () => { stopVoice(); if (stopDrag) stopDrag(); if (watch) watch.disconnect(); };
+    if (spoken && silent()) {
+      stage.append(iconEl('sukun', 'tn-mute'), el('h2', {}, 'هذه اللعبة تحتاج إلى الصوت'),
+        el('button', { class: 'btn green', onclick: () => { soundOn(); show(); } }, 'شغّل الصوت'));
+    } else show();
+    function show() {
+      const w = words[q], us = w.units, last = us.length - 1, right = us.findIndex(isStill), t = prof().skills.sukun;
+      let wrong = 0, locked = false;
+      const lock = (on) => { locked = on; if (on) stage.dataset.busy = '1'; else delete stage.dataset.busy; };
+      lock(true);
+      dots.set(q, 'now');
+      const spk = spoken ? el('button', { class: 'tn-say', 'aria-label': 'اسمع الكلمة', html: SPEAKER, onclick: () => { if (locked) return; if (silent()) soundOn(); hear('full'); } }) : null;
+      async function hear(part) {
+        if (!spoken) return;
+        spk.classList.add('on');
+        const mine = voice(`sukun/${w.id}_${part}.mp3`), a = voiceNow;
+        await mine;
+        if (voiceNow === a) spk.classList.remove('on');
+      }
+      const picture = el('div', { class: 'sh-pic' }, spk, el('img', { class: 'main-pic', src: w.image, alt: '' }));
+      const fb = el('div', { class: 'feedback', 'aria-live': 'polite' });
+      const tell = (cls, text) => { fb.className = 'feedback ' + cls; fb.textContent = text; };
+      // the first answer to every question is the one the report counts
+      function count(kind, err) { t.kinds[kind][err ? 'bad' : 'ok']++; if (err) t.errs[err]++; prof().stats.last = Date.now(); save(); }
+      async function miss(node, text) {
+        wrong++; play('wrong'); tell('bad', text); node.classList.add('md-shake');
+        await wait(420);
+        node.classList.remove('md-shake');
+        await wait(spoken ? 200 : 1000);
+        await hear('slow');
+      }
+      async function done(text) {
+        if (!wrong) score++;
+        play('correct'); dots.set(q, wrong ? 'bad' : 'ok'); tell('good', text);
+        if (spoken) {
+          await wait(600);
+          await hear('slow'); if (at !== navId) return;
+          await wait(250);
+          await hear('full'); if (at !== navId) return;
+          await wait(500);
+        } else await wait(2000);
+        q++;
+        if (q < N) show(); else end();
+      }
+      const praise = (u) => isStill(u) ? `${u} ساكن، وقف صوته` : `${u} متحرك، مشى صوته`;
+      if (hard) place(); else drive();
+
+      async function drive() {
+        const car = el('div', { class: 'sk-car', html: SK_CAR });
+        const cells = us.map((u, i) => el('div', { class: 'sk-stop' + (i === last ? ' last' : '') }, el('div', { class: 'sh-tile' }, u)));
+        const road = el('div', { class: 'sk-road' }, el('div', { class: 'sk-stops' }, cells), el('div', { class: 'sk-lane' }), car);
+        const button = (cls, big, small, path) => el('button', { class: 'sk-act ' + cls }, el('span', { class: 'sk-sign', html: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>` }), el('span', {}, big, el('small', {}, small)));
+        const goBtn = button('sk-go', 'يمشي', 'حرف متحرك', 'M20 12H4M10 5l-7 7 7 7'), haltBtn = button('sk-halt', 'يقف', 'حرف ساكن', 'M8 5v14M16 5v14');
+        stage.replaceChildren(picture, road, el('div', { class: 'sk-acts' }, goBtn, haltBtn), fb);
+        const asks = lv === 'easy' ? [w.ask] : us.map((u, i) => i).slice(0, last);
+        let here = -1;
+        const park = (off = 0) => {
+          const c = cells[Math.max(here, 0)];
+          car.style.left = (here < 0 ? road.clientWidth - car.offsetWidth - 6 : c.offsetLeft + c.offsetWidth / 2 - car.offsetWidth / 2) + off + 'px';
+        };
+        car.style.transition = 'none'; park(); void car.offsetWidth; car.style.transition = '';
+        if (watch) watch.disconnect();
+        watch = new ResizeObserver(() => park()); watch.observe(road);
+        // the letter takes its colour, and at a still one the car stops for a moment
+        async function pass() {
+          cells[here].classList.add(isStill(us[here]) ? 'still' : 'moves');
+          if (isStill(us[here])) { car.classList.add('brake', 'held'); await wait(600); car.classList.remove('brake'); }
+        }
+        async function to(i) {
+          while (here < i) {
+            car.classList.remove('held'); here++; park(); await wait(680);
+            if (here < last && !asks.includes(here)) await pass();
+          }
+        }
+        await Promise.all([hear('full'), wait(spoken ? 700 : 300)]);
+        if (at !== navId) return;
+        for (const i of asks) {
+          const still = isStill(us[i]);
+          await to(i);
+          cells[i].classList.add('now'); lock(false);
+          let tries = 0;
+          await new Promise((ok) => {
+            const answer = (b, says) => async () => {
+              if (locked) return;
+              lock(true); stopVoice();
+              if (!tries) count(still ? 'still' : 'moves', says === still ? null : still ? 'goes' : 'stops');
+              if (says === still) return ok();
+              tries++;
+              if (!says) park(-26);   // it wanted to go on: a little step, and back
+              const back = miss(b, still ? 'عليه سكون، فصوته يقف' : `عليه ${HARAKA_NAME[us[i][us[i].length - 1]]}، فصوته يمشي`);
+              await wait(400); park();
+              await back; if (at !== navId) return;
+              if (tries > 1) (still ? haltBtn : goBtn).classList.add('sk-help');
+              lock(false);
+            };
+            goBtn.onclick = answer(goBtn, false); haltBtn.onclick = answer(haltBtn, true);
+          });
+          [goBtn, haltBtn].forEach((b) => b.classList.remove('sk-help'));
+          cells[i].classList.remove('now');
+          if (i !== asks[asks.length - 1]) { pop(); tell('good', praise(us[i])); }
+          await pass();
+        }
+        await to(last);
+        done('أحسنت! ' + (lv === 'easy' ? praise(us[w.ask]) : 'وصلت إلى آخر الكلمة'));
+      }
+
+      function place() {
+        const word = el('div', { class: 'sk-word' }, baseLetters(w.word).join(''));
+        const tiles = us.map((u, i) => el('button', { class: 'sh-tile', disabled: i === last, 'aria-label': 'الحرف ' + u[0], onclick: () => answer(i, tiles[i]) }, u[0]));
+        const none = el('button', { class: 'md-short', onclick: () => answer(-1, none) }, 'لا سكون فيها');
+        const mark = el('button', { class: 'sk-mark', 'aria-label': 'علامة السكون', onclick: () => { if (!locked && !mark._moved) tell('', 'اسحب السكون إلى الحرف، أو اضغط على الحرف'); } }, el('i'));
+        mark.addEventListener('pointerdown', (e) => {
+          if (locked || stopDrag || e.button) return;
+          const id = e.pointerId, x = e.clientX, y = e.clientY;
+          let over = null;
+          mark._moved = false;
+          const move = (ev) => {
+            if (ev.pointerId !== id) return;
+            if (Math.hypot(ev.clientX - x, ev.clientY - y) > 8) mark._moved = true;
+            mark.style.transform = `translate(${ev.clientX - x}px,${ev.clientY - y}px)`;
+            over = tiles.find((b) => { const r = b.getBoundingClientRect(); return !b.disabled && ev.clientX > r.left - 6 && ev.clientX < r.right + 6 && ev.clientY > r.top - 24 && ev.clientY < r.bottom + 14; }) || null;
+            tiles.forEach((b) => b.classList.toggle('over', b === over));
+          };
+          const up = (ev) => { if (ev.pointerId !== id) return; stopDrag(); setTimeout(() => { mark._moved = false; }, 0); if (over && ev.type === 'pointerup') answer(tiles.indexOf(over), over); };
+          stopDrag = () => {
+            stopDrag = null; mark.style.transform = ''; tiles.forEach((b) => b.classList.remove('over'));
+            window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+          };
+          window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+        });
+        async function answer(i, b) {
+          if (locked) return;
+          lock(true); stopVoice();
+          const err = i === right ? null : i < 0 ? 'missed' : right < 0 ? 'extra' : 'place';
+          if (!wrong) count(right < 0 ? 'none' : 'find', err);
+          if (err) {
+            await miss(b, SUKUN_ERR[err].say); if (at !== navId) return;
+            if (wrong === 3) { (right < 0 ? none : tiles[right]).classList.add('sk-help'); tell('', 'لوّنّا لك الإجابة، أكملها أنت'); }
+            return lock(false);
+          }
+          word.textContent = w.word; word.classList.add('done');
+          tiles.forEach((x, k) => { x.textContent = us[k]; x.classList.remove('sk-help'); }); none.classList.remove('sk-help');
+          if (right >= 0) tiles[right].classList.add('hit');
+          done('أحسنت! ' + (right < 0 ? 'كل الحروف يمشي صوتها' : praise(us[right])));
+        }
+        stage.replaceChildren(picture, word, el('div', { class: 'sk-pick' }, tiles), el('div', { class: 'sk-tools' }, mark, none), fb);
+        lock(false);
+        hear('full');
+      }
+    }
+    function end() {
+      const t = prof().skills.sukun, stars = starsFor(score, N), improved = stars > t.stars;
+      t.stars = Math.max(t.stars, stars);
+      save(); updateTotal();
+      finishReview(stars, `أجبت ${score} من ${N} من أول محاولة.` + (improved ? ' — رقم قياسي جديد!' : ''), 'ممتاز!', 'العب مرة أخرى');
+    }
+  }
+  function sukunReport(t) {
+    const rows = Object.entries(SUKUN_KINDS).filter(([k]) => t.kinds[k].ok + t.kinds[k].bad);
+    if (!rows.length) return null;
+    const top = Object.entries(t.errs).sort((a, b) => b[1] - a[1])[0];
+    return [el('h3', {}, iconEl('sukun'), 'الحركة والسكون'),
+      el('table', { class: 'rep-table sk-table' },
+        el('thead', {}, el('tr', {}, ['المهارة', 'صح / خطأ', 'الدقة'].map((x) => el('th', {}, x)))),
+        el('tbody', {}, rows.map(([k, name]) => { const r = t.kinds[k]; return el('tr', {}, el('td', {}, name), el('td', {}, `${r.ok} / ${r.bad}`), el('td', {}, accBar(Math.round(100 * r.ok / (r.ok + r.bad))))); }))),
+      top[1] ? el('p', { class: 'sk-conf' }, 'أكثر خطأ: ' + SUKUN_ERR[top[0]].why) : null].filter(Boolean);
   }
 
   /* ---------------- game 7: the word maze ---------------- */

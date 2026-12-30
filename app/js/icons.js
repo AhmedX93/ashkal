@@ -302,6 +302,14 @@
       '<circle cx="24" cy="70" r="14" fill="#fff" stroke="#7a5cf0" stroke-width="5"/><path d="M24 63v14" fill="none" stroke="#5a3fcf" stroke-width="5"/>',
       lg('s', '#ffb66b', '#f07a2e')),
 
+    // a letter tile under a sukun, with a stop sign's bars
+    sukun: wrap(
+      shadow(48, 88, 30) +
+      '<rect x="14" y="30" width="68" height="54" rx="18" fill="url(#ID-s)"/>' +
+      '<circle cx="48" cy="16" r="10" fill="#fff" stroke="#e0452e" stroke-width="6"/>' +
+      '<path d="M40 46v22M56 46v22" fill="none" stroke="#fff" stroke-width="8"/>',
+      lg('s', '#ff8f7a', '#e0452e')),
+
     // an ear that hears a tanween
     tanween: wrap(
       shadow(44, 88, 22) +

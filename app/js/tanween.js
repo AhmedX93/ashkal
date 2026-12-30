@@ -1,4 +1,4 @@
-// made by _build/صوت التنوين/make_list.py
+// made by _build/تسجيلات الألعاب/صوت التنوين/make_list.py
 window.TANWEEN_WORDS = [
  {"id": "t01", "image": "img/w000.webp", "ta": false, "forms": {"fath": "أَسَدًا", "damm": "أَسَدٌ", "kasr": "أَسَدٍ"}},
  {"id": "t02", "image": "img/w017.webp", "ta": false, "forms": {"fath": "كَلْبًا", "damm": "كَلْبٌ", "kasr": "كَلْبٍ"}},

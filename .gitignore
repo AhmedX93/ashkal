@@ -8,9 +8,3 @@
 /app/index.html
 /app/launch.js
 /app/speech/
-# the recorded words of the tanween game are only in the exe
-/app/tanween/
-# and those of the shadda game
-/app/shadda/
-# and those of the madd game
-/app/madd/

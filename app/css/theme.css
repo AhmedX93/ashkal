@@ -166,6 +166,7 @@ body {
 .q-tanween .q-ic { background: linear-gradient(145deg, #e0f7ec, #bdebd3); }
 .q-shadda .q-ic { background: linear-gradient(145deg, #ffeeda, #ffd3a8); }
 .q-madd .q-ic { background: linear-gradient(145deg, #e4f3ff, #c4e2ff); }
+.q-sukun .q-ic { background: linear-gradient(145deg, #ffe9e4, #ffcdc2); }
 .q-stickers .q-ic { background: linear-gradient(145deg, #f1eaff, #ddd0ff); }
 .q-kids .q-ic { background: linear-gradient(145deg, #ffe9f0, #ffd0df); }
 .q-report .q-ic { background: linear-gradient(145deg, #fff0e2, #ffdcbc); }
@@ -1020,11 +1021,11 @@ body.game-mode .tn-stage .opt.glyph { font-size: clamp(34px, 7.5vh, 84px); line-
 .tn-mute .ic, .tn-mute svg { width: 100%; height: 100%; }
 .tn-conf { font-weight: 700; margin: 10px 0 0; }
 
-/* home: the seven tiles in two full rows on wide screens, four and then three */
+/* home: four tiles in one row on wide screens and two by two on narrower ones; the games for all the letters have their own panel */
+.skills-panel .quick-row { margin: 0; }
+@media (min-width: 560px) { .quick-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1180px) {
-  .quick-row { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px; }
-  .quick { grid-column: span 3; }
-  .quick:nth-child(n + 5) { grid-column: span 4; }
+  .quick-row { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .quick { gap: 10px; padding: 14px 12px; }
   .quick .q-ic { width: 62px; height: 62px; font-size: 44px; border-radius: 18px; }
   .quick .q-text b { font-size: 19px; }
@@ -1114,3 +1115,53 @@ body.game-mode .md-stage img.main-pic { height: 20vh; max-width: 44vw; }
   .md-hard .md-short { flex-basis: 100%; }
 }
 @media (prefers-reduced-motion: reduce) { .md-stage *, .md-stage { animation: none !important; transition: none !important; } .md-stage .md-help { box-shadow: 0 0 0 10px rgba(47, 179, 106, .55); } }
+
+/* ---------- the letter goes on or stops ---------- */
+body.game-mode .stage.sk-stage { gap: clamp(6px, 1.6vh, 18px); padding: clamp(10px, 1.8vh, 22px); }
+body.game-mode .sk-stage img.main-pic { height: 20vh; max-width: 44vw; }
+.sk-stage { --in: clamp(54px, 11vw, 120px); }
+.sk-road { position: relative; width: 100%; max-width: 900px; padding-inline-start: var(--in); display: flex; flex-direction: column; gap: 12px; }
+.sk-stops { display: flex; }
+.sk-stop { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+.sk-stage .sh-tile { padding-bottom: .12em; touch-action: manipulation; }
+.sk-stop .sh-tile { max-width: 92%; display: grid; place-items: center; cursor: default; transition: transform .2s; }
+.sk-stop.now .sh-tile { box-shadow: 0 0 0 6px var(--orange), 0 6px 0 #ddd3f7; transform: scale(1.08); }
+.sk-stop.moves .sh-tile { background: #e2f7ea; box-shadow: 0 0 0 4px var(--green); }
+.sk-stop.still .sh-tile, .sk-pick .sh-tile.hit { background: #ffe7e2; box-shadow: 0 0 0 4px #e0452e; }
+.sk-stop.last .sh-tile, .sk-pick .sh-tile:disabled { background: #f1eff8; color: #8a85a3; box-shadow: none; cursor: default; }
+.sk-lane { height: clamp(58px, 11vh, 92px); margin-inline-start: calc(-1 * var(--in)); border-radius: 22px; background: #6f6a86 repeating-linear-gradient(90deg, #fff 0 26px, transparent 26px 56px) center / 100% 5px no-repeat; }
+.sk-car { position: absolute; bottom: clamp(6px, 1.6vh, 14px); left: 0; width: clamp(56px, 10vw, 104px); transition: left .65s ease-in-out; pointer-events: none; }
+.sk-car svg { display: block; width: 100%; overflow: visible; }
+.sk-car.brake { animation: sk-brake .35s; }
+.sk-car .lamp { opacity: 0; }
+.sk-car.brake .lamp, .sk-car.held .lamp { opacity: 1; }
+.sk-acts, .sk-tools { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px clamp(12px, 3vw, 34px); }
+.sk-acts { flex-wrap: nowrap; }
+.sk-act { border: 0; border-radius: 26px; min-width: min(210px, 41vw); padding: 8px 14px; display: flex; align-items: center; justify-content: center; gap: 12px; color: #fff; font: 800 clamp(22px, 4vh, 32px)/1.25 var(--font); text-align: start; cursor: pointer; }
+.sk-act small { display: block; font-size: .55em; white-space: nowrap; }
+.sk-sign svg { display: block; width: 1.4em; height: 1.4em; fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sk-go { background: var(--green-d); box-shadow: 0 6px 0 #156b3b; }
+.sk-halt { background: #d23c26; box-shadow: 0 6px 0 #98230f; }
+.sk-word { font-size: clamp(38px, 8vh, 84px); font-weight: 700; line-height: 1.55; white-space: nowrap; }
+.sk-word.done { color: var(--green-d); }
+.sk-pick { display: flex; justify-content: center; gap: clamp(7px, 2vw, 22px); }
+.sk-pick .sh-tile { cursor: pointer; }
+.sk-pick .sh-tile.over { background: #dccfff; transform: scale(1.1); }
+.sk-mark { width: clamp(62px, 12vh, 100px); aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(180deg, #ffb765, var(--orange)); box-shadow: 0 6px 0 #d9780f; cursor: grab; touch-action: none; position: relative; z-index: 5; }
+.sk-mark i { width: 44%; aspect-ratio: 1; border: 7px solid #fff; border-radius: 50%; }
+.sk-act:focus-visible, .sk-mark:focus-visible { outline: 4px solid var(--sun); outline-offset: 4px; }
+.sk-stage .sk-help { animation: md-help .6s infinite alternate; }
+.sk-conf { font-weight: 700; margin: 10px 0 0; }
+@keyframes sk-brake { 40% { transform: translateX(-9px) rotate(-4deg); } }
+@media (max-height: 660px) {
+  body.game-mode .sk-stage img.main-pic { height: 16vh; }
+  .sk-word { line-height: 1.3; }
+}
+@media (max-width: 600px) {
+  .sk-stage { --in: 34px; }
+  .sk-stage .sh-tile { height: 66px; font-size: 32px; border-radius: 18px; }
+  .sk-pick .sh-tile { width: min(14vw, 72px); }
+  .sk-act { gap: 8px; padding: 8px; }
+  .sk-mark { width: 72px; }
+}
+@media (prefers-reduced-motion: reduce) { .sk-stage *, .sk-stage { animation: none !important; transition: none !important; } .sk-stage .sk-help { box-shadow: 0 0 0 10px rgba(47, 179, 106, .55); } }
